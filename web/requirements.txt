@@ -1,0 +1,3 @@
+# Dépendances du conteneur web (front Streamlit, src/nutriscope_front) : versions alignées sur requirements.txt
+streamlit==1.67.0
+httpx==0.28.1

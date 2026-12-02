@@ -299,32 +299,37 @@ services:
           memory: 2G       # ≈ 600 Mo pour le moteur de substitution (1 M produits) + l'assistant
           pids: 200
 
-  # ---------- Front web (nginx non-root) ----------
+  # ---------- Front web (Streamlit non-root, src/nutriscope_front) ----------
   web:
     extends:
       file: compose.common.yml
       service: hardened
     build:
-      context: ./web
+      context: .
+      dockerfile: web/Dockerfile
+      target: runner
     image: llm-stack/web:${APP_VERSION:-dev}
+    environment:
+      API_URL: http://api:8000      # le front n'appelle que l'API, sur le réseau frontend
     ports:
       - "127.0.0.1:${WEB_PORT:-8080}:8080"
     tmpfs:
-      - /tmp
+      - /tmp                        # HOME=/tmp : état de Streamlit (~/.streamlit)
     depends_on:
       api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/_stcore/health', timeout=2)"]
       interval: 10s
       timeout: 3s
       retries: 5
+      start_period: 20s
     networks: [frontend]
     deploy:
       resources:
         limits:
-          cpus: "0.25"
-          memory: 64M
+          cpus: "0.5"
+          memory: 512M              # Streamlit (tornado + pandas/pyarrow) : ≈ 150-250 Mo au repos
           pids: 200
 
   # ---------- Sauvegarde logique (profil "backup") ----------

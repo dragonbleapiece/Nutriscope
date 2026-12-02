@@ -1,0 +1,20 @@
+# Configuration Streamlit du front
+# Lue automatiquement parce que ce dossier « .streamlit » est à côté de app.py (script principal).
+# Référence : https://docs.streamlit.io/develop/api-reference/configuration/config.toml
+
+[server]
+headless = true          # ne pas ouvrir de navigateur au lancement (serveur, conteneur, tests)
+port = 8501              # l'adresse autorisée par CORS côté API
+runOnSave = false
+
+[browser]
+gatherUsageStats = false # pas de télémétrie
+
+[theme]
+# Thème sobre : fond clair, une seule couleur d'accent.
+base = "light"
+primaryColor = "#2b6cb0"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f6f8"
+textColor = "#1f2933"
+font = "sans serif"
