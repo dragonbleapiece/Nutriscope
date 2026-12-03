@@ -38,6 +38,9 @@ st.set_page_config(page_title="NutriScope", page_icon="🍽️", layout="wide", 
 
 PAGE_SIZE = 20
 EXAMPLE_CODE = "3017620422003"
+# Messages d'historique renvoyés à l'API (3 échanges) : le contexte du modèle est petit, et le prompt
+# système et les outils en prennent déjà ~3 300 tokens.
+HISTORY_SENT = 6
 
 
 @st.cache_data(ttl=30, show_spinner=False)
@@ -167,7 +170,7 @@ def assistant_page() -> None:
     with st.chat_message("assistant"):
         try:
             with st.spinner("L'assistant réfléchit (plusieurs secondes)…"):
-                answer = get_client().ask(question, history=history[-20:])
+                answer = get_client().ask(question, history=history[-HISTORY_SENT:])
         except APIError as error:
             ui.show_error(error, "Assistant")
             return

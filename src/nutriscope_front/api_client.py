@@ -188,11 +188,20 @@ class APIClient:
 
 
 @st.cache_resource(show_spinner=False)
+def _shared_client(class_id: int) -> APIClient:
+    """Le client mis en cache, un par version du module (voir ``get_client``)."""
+    return APIClient()
+
+
 def get_client() -> APIClient:
     """Un ``APIClient`` partagé par toutes les sessions et toutes les exécutions.
 
     ``st.cache_resource`` est fait pour les objets qu'on ne veut créer qu'une fois (connexions,
     clients HTTP) : ils ne sont pas copiés, et ``httpx.Client`` supporte d'être utilisé par
     plusieurs fils d'exécution. Le client ne garde aucune donnée propre à un utilisateur.
+
+    La clé ``id(APIClient)`` change quand Streamlit recharge ce module (modification d'un fichier
+    du front) : sans elle, le cache rendrait un client de l'ancien module, qui lèverait l'ancienne
+    classe ``APIError`` — que le ``except APIError`` des pages, lui, ne reconnaît plus.
     """
-    return APIClient()
+    return _shared_client(id(APIClient))

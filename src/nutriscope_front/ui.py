@@ -15,7 +15,7 @@ import streamlit as st
 from api_client import APIError
 
 # Les lettres du Nutri-Score et leur pastille pour l'écran.
-GRADE_BADGES = {"A": "🟢 A", "B": "🟩 B", "C": "🟡 C", "D": "🟠 D", "E": "🔴 E"}
+GRADE_BADGES = {"A": "🟢 A", "B": "🔵 B", "C": "🟡 C", "D": "🟠 D", "E": "🔴 E"}
 GRADES = list(GRADE_BADGES)
 
 # Les nutriments renvoyés par l'API et leur libellé (pour 100 g).

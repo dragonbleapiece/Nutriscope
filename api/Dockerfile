@@ -24,7 +24,9 @@ COPY --chown=appuser:appuser src ./src
 COPY --chown=appuser:appuser tests/api ./tests/api
 USER 1000:1000
 EXPOSE 8000
-CMD ["uvicorn", "nutriscope_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/src"]
+# On ne surveille que le code de l'API : un changement du front (src/nutriscope_front) ne doit pas
+# relancer l'API, dont le démarrage (ajustement du moteur de substitution) prend ~2 min.
+CMD ["uvicorn", "nutriscope_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/src/nutriscope_api", "--reload-dir", "/app/src/nutriscope"]
 
 # ---------- test : fait échouer le build si les tests échouent ----------
 FROM dev AS test
