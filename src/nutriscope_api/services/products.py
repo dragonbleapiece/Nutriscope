@@ -22,12 +22,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from nutriscope.catalog import EXTRA_NUTRIENTS, build_fiche, code_variants, to_number
 from nutriscope_api.core.errors import NotFoundError
-from nutriscope.db.models import Product, Score
+from nutriscope.db.models import Brand, Product, Score
 
 # Composantes du Nutri-Score : ce qui ajoute des points (à limiter) et ce qui en retire (à favoriser)
 NEGATIVE_COMPONENTS = ("kcal", "satures", "sucres", "sel")
@@ -50,14 +50,27 @@ def find_row(session: Session, code: str) -> dict[str, Any]:
     return product.to_row()
 
 
+def name_condition(text: str):
+    """Le nom, la dénomination ou une marque du produit contient ``text`` (sans tenir compte de la casse).
+
+    ``autoescape`` : un ``%`` ou un ``_`` saisi par l'utilisateur est cherché tel quel, pas comme joker SQL.
+    """
+    needle = text.lower()
+    return or_(func.lower(Product.name).contains(needle, autoescape=True),
+               func.lower(Product.generic_name).contains(needle, autoescape=True),
+               Product.brands.any(func.lower(Brand.name).contains(needle, autoescape=True)))
+
+
 def list_products(session: Session, *, limit: int, offset: int, nutriscore: str | None = None,
-                  rayon: str | None = None) -> dict[str, Any]:
+                  rayon: str | None = None, q: str | None = None) -> dict[str, Any]:
     """Une page du catalogue, triée par code-barres (champs de ``ProductPageDTO``).
 
     ``total`` compte tous les produits qui passent les filtres, pas seulement ceux de la page.
-    Un filtre absent n'ajoute aucune condition.
+    Un filtre absent n'ajoute aucune condition. ``q`` cherche dans le nom, la dénomination et les marques.
     """
     conditions = []
+    if q and q.strip():
+        conditions.append(name_condition(q.strip()))
     if nutriscore:
         # EXISTS sur la table score : ne gêne pas le LEFT JOIN qui charge le score de chaque produit
         conditions.append(Product.score.has(Score.nutriscore_grade == nutriscore.lower()))

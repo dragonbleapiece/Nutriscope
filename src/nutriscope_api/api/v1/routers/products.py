@@ -10,6 +10,7 @@ appels bloquants, que FastAPI exécute alors dans un fil séparé sans bloquer l
 Exemples ::
 
     curl "http://127.0.0.1:8000/api/v1/products?limit=20&offset=40&nutriscore=A"
+    curl "http://127.0.0.1:8000/api/v1/products?q=nutella"
     curl http://127.0.0.1:8000/api/v1/products/3017620422003
     curl http://127.0.0.1:8000/api/v1/products/3017620422003/score
     curl "http://127.0.0.1:8000/api/v1/products/3017620422003/substitutes?n=5"
@@ -44,6 +45,9 @@ def get_products(
     nutriscore: Grade | None = Query(default=None, description="Ne garder qu'une lettre du Nutri-Score"),
     rayon: str | None = Query(default=None, max_length=100, description="Ne garder qu'un rayon (groupe PNNS 1)",
                               examples=["Sugary snacks"]),
+    q: str | None = Query(default=None, min_length=2, max_length=100,
+                          description="Texte cherché dans le nom, la dénomination ou la marque (sans tenir compte "
+                                      "de la casse)", examples=["nutella"]),
 ) -> ProductPageDTO:
     """Le catalogue, page par page, trié par code-barres. Chaque produit a la même fiche que ``GET /products/{code}``.
 
@@ -51,7 +55,7 @@ def get_products(
     la base et le navigateur pour rien. Page suivante : ``offset + limit`` tant qu'il reste moins que ``total``.
     """
     return ProductPageDTO(**product_service.list_products(session, limit=limit, offset=offset,
-                                                          nutriscore=nutriscore, rayon=rayon))
+                                                          nutriscore=nutriscore, rayon=rayon, q=q))
 
 
 @router.get("/{code}", response_model=ProductDTO, summary="Fiche d'un produit",

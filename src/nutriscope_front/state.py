@@ -22,6 +22,8 @@ import streamlit as st
 # lui-même pour les widgets (``key="..."``).
 CHAT_KEY = "nutriscope_chat"         # list[dict] : l'historique de l'assistant ({role, content})
 FLASH_KEY = "nutriscope_flash"       # tuple(niveau, texte) : un message à afficher après un st.rerun()
+PRODUCT_KEY = "nutriscope_code"      # str : le code-barres du produit affiché sur la page Produit
+SEARCH_KEY = "nutriscope_search"     # str : le texte de la dernière recherche par nom
 
 
 # --- Message « flash » : survivre à un st.rerun() ----------------------------------------------
@@ -59,3 +61,26 @@ def chat_history() -> list[dict[str, Any]]:
 
 def clear_chat() -> None:
     st.session_state[CHAT_KEY] = []
+
+
+# --- Produit affiché et recherche par nom ----------------------------------------------------------
+
+
+def selected_product() -> str | None:
+    return st.session_state.get(PRODUCT_KEY)
+
+
+def select_product(code: str | None) -> None:
+    """Affiche la fiche de ``code`` ; une recherche par nom en cours est refermée."""
+    st.session_state[PRODUCT_KEY] = code
+    st.session_state[SEARCH_KEY] = None
+
+
+def current_search() -> str | None:
+    return st.session_state.get(SEARCH_KEY)
+
+
+def start_search(text: str) -> None:
+    """Affiche les résultats de la recherche ``text`` à la place de la fiche."""
+    st.session_state[SEARCH_KEY] = text
+    st.session_state[PRODUCT_KEY] = None

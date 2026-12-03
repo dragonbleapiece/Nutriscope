@@ -1,6 +1,6 @@
 """Petites aides d'affichage partagées par les pages : libellés, formats, erreurs.
 
-Rien d'ici ne parle à l'API (c'est ``api_client.py``) ni ne touche à la session (``state.py``).
+Rien d'ici ne parle à l'API (c'est ``api_client.py``) ; les boutons « Voir la fiche » passent par ``state.py``.
 Le but est d'écrire une fois ce que toutes les pages répètent : une lettre de Nutri-Score en
 couleur, une valeur inconnue affichée « — », une ``APIError`` montrée toujours de la même façon.
 """
@@ -12,6 +12,7 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
+import state
 from api_client import APIError
 
 # Les lettres du Nutri-Score et leur pastille pour l'écran.
@@ -93,3 +94,42 @@ def product_card(product: dict[str, Any]) -> None:
     if product.get("ingredients"):
         with st.expander("Ingrédients"):
             st.write(product["ingredients"])
+
+
+def open_product(code: str) -> None:
+    """Rappel d'un bouton « Voir la fiche » : exécuté avant la page, qui affiche alors la fiche de ``code``."""
+    state.select_product(code)
+
+
+def product_row(product: dict[str, Any], key_prefix: str) -> None:
+    """Une ligne de résultat : nom, marque, Nutri-Score et un bouton qui ouvre la fiche."""
+    text_column, button_column = st.columns([5, 1], vertical_alignment="center")
+    brand = f" — {product['marque']}" if product.get("marque") else ""
+    quantity = f" · {product['quantite']}" if product.get("quantite") else ""
+    text_column.markdown(f"**{product['nom'] or product['code']}**{brand} · {grade_badge(product['nutriscore'])}"
+                         f"{quantity}")
+    button_column.button("Voir la fiche", key=f"{key_prefix}_{product['code']}", on_click=open_product,
+                         args=(product["code"],), width="stretch")
+
+
+# Critères de tri des alternatives : libellé → clé de tri (l'API les renvoie déjà classées : ``rang``)
+SUBSTITUTE_ORDERS = {
+    "Recommandation": lambda substitute: substitute["rang"],
+    "Nutri-Score": lambda substitute: (substitute["nutriscore"] or "Z", substitute["rang"]),
+    "Proximité avec le produit": lambda substitute: substitute["distance"],
+}
+
+
+def sort_substitutes(substitutes: list[dict[str, Any]], order: str) -> list[dict[str, Any]]:
+    return sorted(substitutes, key=SUBSTITUTE_ORDERS[order])
+
+
+def substitute_row(substitute: dict[str, Any]) -> None:
+    """Une alternative : nom, marque, Nutri-Score, labels partagés, et un bouton qui ouvre sa fiche."""
+    text_column, button_column = st.columns([5, 1], vertical_alignment="center")
+    brand = f" — {substitute['marque']}" if substitute.get("marque") else ""
+    shared = f" · {substitute['labels_partages']} label(s) en commun" if substitute.get("labels_partages") else ""
+    text_column.markdown(f"**{substitute['nom'] or substitute['code']}**{brand} · "
+                         f"{grade_badge(substitute['nutriscore'])}{shared}")
+    button_column.button("Voir la fiche", key=f"substitute_{substitute['code']}", on_click=open_product,
+                         args=(substitute["code"],), width="stretch")

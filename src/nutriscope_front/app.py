@@ -3,8 +3,9 @@ Le front NutriScope : une application Streamlit qui ne parle **qu'à l'API** (``
 jamais à la base.
 
 Trois pages, déclarées avec ``st.navigation`` à partir de fonctions de ce fichier :
-- **Produit** : un code-barres → la fiche, le Nutri-Score expliqué et des substituts mieux notés ;
-- **Catalogue** : la liste paginée, filtrable par lettre du Nutri-Score et par rayon ;
+- **Produit** : un code-barres → la fiche, le Nutri-Score expliqué et des alternatives mieux notées ;
+  un nom → la liste des produits trouvés, puis la fiche de celui qu'on choisit ;
+- **Catalogue** : la liste paginée, filtrable par nom ou marque, lettre du Nutri-Score et rayon ;
 - **Assistant** : questions en langage naturel (l'historique est renvoyé à l'API à chaque question).
 
 Ce que fait ce script à chaque exécution (donc à chaque clic, n'importe où dans l'application) :
@@ -18,6 +19,7 @@ Lancement (depuis ``src/nutriscope_front``, pour que ``.streamlit/config.toml`` 
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -37,7 +39,11 @@ from api_client import APIError, get_client  # noqa: E402
 st.set_page_config(page_title="NutriScope", page_icon="🍽️", layout="wide", initial_sidebar_state="expanded")
 
 PAGE_SIZE = 20
+SEARCH_LIMIT = 10
+# La note de cadrage fixe 1 à 3 alternatives : au-delà, l'utilisatrice en rayon ne les lit plus.
+SUBSTITUTES_SHOWN = 3
 EXAMPLE_CODE = "3017620422003"
+BARCODE = re.compile(r"^(\d{8}|\d{12}|\d{13})$")
 # Messages d'historique renvoyés à l'API (3 échanges) : le contexte du modèle est petit, et le prompt
 # système et les outils en prennent déjà ~3 300 tokens.
 HISTORY_SENT = 6
@@ -80,17 +86,46 @@ def sidebar_status() -> None:
 
 
 def product_page() -> None:
+    """Un code-barres ouvre directement la fiche ; un nom affiche d'abord la liste des produits trouvés."""
     state.show_flash()
     st.header("🔎 Analyser un produit")
     with st.form("search_form"):
-        code = st.text_input("Code-barres (EAN-8, UPC-A ou EAN-13)", value=EXAMPLE_CODE, max_chars=13).strip()
+        query = st.text_input("Code-barres ou nom du produit", value=EXAMPLE_CODE, max_chars=100,
+                              help="EAN-8, UPC-A ou EAN-13 ; sinon le texte est cherché dans le nom et la marque").strip()
         submitted = st.form_submit_button("Analyser")
-    if not submitted and "nutriscope_code" not in st.session_state:
-        return
     if submitted:
-        st.session_state["nutriscope_code"] = code
-    code = st.session_state["nutriscope_code"]
+        if BARCODE.match(query):
+            state.select_product(query)
+        elif len(query) < 2:
+            st.warning("Saisissez un code-barres ou au moins 2 caractères du nom.")
+            return
+        else:
+            state.start_search(query)
 
+    if state.current_search():
+        search_results(state.current_search())
+    elif state.selected_product():
+        product_sheet(state.selected_product())
+
+
+def search_results(text: str) -> None:
+    """Les produits dont le nom ou la marque contient ``text`` ; un clic ouvre la fiche (NSP-2)."""
+    try:
+        page = get_client().products(q=text, limit=SEARCH_LIMIT)
+    except APIError as error:
+        ui.show_error(error, "Recherche")
+        return
+    if not page["total"]:
+        st.info(f"Aucun produit ne correspond à « {text} ».")
+        return
+    shown = len(page["produits"])
+    st.caption(f"{page['total']} produit(s) pour « {text} »"
+               + (f" — les {shown} premiers : précisez la recherche" if page["total"] > shown else ""))
+    for product in page["produits"]:
+        ui.product_row(product, key_prefix="search")
+
+
+def product_sheet(code: str) -> None:
     api = get_client()
     try:
         product = api.product(code)
@@ -109,21 +144,24 @@ def product_page() -> None:
     with favor_column:
         st.markdown("**À favoriser** (retirent des points)")
         st.dataframe(ui.nutrients_table(score["a_favoriser"]), hide_index=True, width="stretch")
+    substitutes_section(code)
 
-    st.subheader("Substituts mieux notés")
+
+def substitutes_section(code: str) -> None:
+    """Au plus ``SUBSTITUTES_SHOWN`` alternatives mieux notées, triées selon le critère choisi (NSP-3)."""
+    title_column, sort_column = st.columns([3, 2], vertical_alignment="bottom")
+    title_column.subheader("Alternatives mieux notées")
+    order = sort_column.selectbox("Trier par", list(ui.SUBSTITUTE_ORDERS), key="substitute_order")
     try:
-        substitutes = api.substitutes(code, n=5)["substituts"]
+        substitutes = get_client().substitutes(code, n=SUBSTITUTES_SHOWN)["substituts"]
     except APIError as error:
-        ui.show_error(error, "Substituts")
+        ui.show_error(error, "Alternatives")
         return
     if not substitutes:
-        st.info("Aucun substitut mieux noté et assez proche (produit déjà classé A, ou rayon trop restreint).")
+        st.info("Aucune alternative mieux notée et assez proche (produit déjà classé A, ou rayon trop restreint).")
         return
-    for substitute in substitutes:
-        label = substitute["nom"] or substitute["code"]
-        brand = f" — {substitute['marque']}" if substitute.get("marque") else ""
-        st.markdown(f"{substitute['rang']}. **{label}**{brand} · {ui.grade_badge(substitute['nutriscore'])} "
-                    f"· code {substitute['code']}")
+    for substitute in ui.sort_substitutes(substitutes, order):
+        ui.substitute_row(substitute)
 
 
 # --- Page « Catalogue » ------------------------------------------------------------------------------
@@ -131,14 +169,16 @@ def product_page() -> None:
 
 def catalog_page() -> None:
     st.header("🛒 Catalogue")
-    grade_column, rayon_column = st.columns(2)
+    text_column, grade_column, rayon_column = st.columns([2, 1, 1])
+    text = text_column.text_input("Nom ou marque", placeholder="nutella", key="catalog_text").strip()
     grade = grade_column.selectbox("Nutri-Score", ["Tous", *ui.GRADES], key="catalog_grade")
     rayon = rayon_column.text_input("Rayon (groupe PNNS 1)", placeholder="Sugary snacks", key="catalog_rayon").strip()
     page_number = st.number_input("Page", min_value=1, value=1, step=1, key="catalog_page")
 
     try:
         page = get_client().products(limit=PAGE_SIZE, offset=(page_number - 1) * PAGE_SIZE,
-                                     nutriscore=None if grade == "Tous" else grade, rayon=rayon or None)
+                                     nutriscore=None if grade == "Tous" else grade, rayon=rayon or None,
+                                     q=text if len(text) >= 2 else None)
     except APIError as error:
         ui.show_error(error, "Catalogue")
         return

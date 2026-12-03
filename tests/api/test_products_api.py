@@ -41,7 +41,25 @@ def test_products_list_filters(client):
     assert [product["code"] for product in body["produits"]] == [NO_SCORE]
 
 
-@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"offset": -1}, {"nutriscore": "F"}])
+@pytest.mark.parametrize("q, expected", [
+    ("nutella", [NUTELLA]),           # nom, casse ignorée
+    ("NUTEL", [NUTELLA]),
+    ("tartiner", [NUTELLA]),          # dénomination
+    ("cristaline", [NO_SCORE]),       # marque
+    ("introuvable", []),
+    ("50%", []),                      # % cherché tel quel, pas comme joker SQL
+])
+def test_products_search_by_name(client, q, expected):
+    body = client.get(BASE, params={"q": q}).json()
+    assert [product["code"] for product in body["produits"]] == expected
+    assert body["total"] == len(expected)
+
+
+def test_products_search_combines_with_filters(client):
+    assert client.get(BASE, params={"q": "nutella", "nutriscore": "A"}).json()["total"] == 0
+
+
+@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"offset": -1}, {"nutriscore": "F"}, {"q": "a"}])
 def test_products_list_invalid_parameters_are_422(client, params):
     assert client.get(BASE, params=params).status_code == 422
 

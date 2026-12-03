@@ -155,9 +155,11 @@ class APIClient:
     # --- Produits : /products/* ----------------------------------------------------------------
 
     def products(self, *, limit: int = 20, offset: int = 0, nutriscore: str | None = None,
-                 rayon: str | None = None) -> dict[str, Any]:
-        """``GET /products`` → ``{"total", "limit", "offset", "produits"}``."""
+                 rayon: str | None = None, q: str | None = None) -> dict[str, Any]:
+        """``GET /products`` → ``{"total", "limit", "offset", "produits"}``. ``q`` : texte cherché dans le nom ou la marque."""
         params: dict[str, Any] = {"limit": limit, "offset": offset}
+        if q:
+            params["q"] = q
         if nutriscore:
             params["nutriscore"] = nutriscore
         if rayon:
