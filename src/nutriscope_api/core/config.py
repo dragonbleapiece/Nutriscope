@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     substitutes_max: int = Field(default=10, ge=1, le=50, description="Nombre maximal de substituts par appel.")
     nutriscore_model_dir: Path = Field(default=MODEL_DIR,
                                        description="Dossier du modèle de Nutri-Score (model.joblib, metadata.json).")
+    scan_max_bytes: int = Field(default=8_000_000, ge=1, description="Taille maximale d'une photo envoyée au scanner.")
     prediction_min_confidence: float = Field(
         default=0.5, ge=0, le=1,
         description="En dessous, le Nutri-Score estimé n'est pas affiché : « données insuffisantes » (NSP-7).")

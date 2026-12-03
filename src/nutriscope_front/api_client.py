@@ -178,6 +178,15 @@ class APIClient:
         """``GET /products/{code}/substitutes`` → ``{"code", "substituts"}``."""
         return self._request("GET", f"/products/{code}/substitutes", params={"n": n})
 
+    def scan(self, image: bytes, filename: str, mime_type: str, question: str | None = None) -> dict[str, Any]:
+        """``POST /assistant/scan`` (multipart) : la photo d'un produit, et une question facultative.
+
+        Même réponse que ``ask``, plus ``scan`` (statut de la lecture, code du produit retrouvé, alertes).
+        """
+        data = {"question": question} if question else {}
+        return self._request("POST", "/assistant/scan", timeout_s=LLM_TIMEOUT_S,
+                             files={"image": (filename, image, mime_type)}, data=data)
+
     # --- Signalements : POST /reports ----------------------------------------------------------------
 
     def report(self, code: str, kind: str, message: str | None = None) -> dict[str, Any]:

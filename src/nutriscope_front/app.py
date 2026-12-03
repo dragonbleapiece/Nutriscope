@@ -227,30 +227,64 @@ def assistant_page() -> None:
     if history and st.button("Nouvelle conversation", key="clear_chat_button"):
         state.clear_chat()
         st.rerun()
-    for message in history:
+    for index, message in enumerate(history):
         with st.chat_message(message["role"]):
             st.write(message["content"])
             if message["role"] == "assistant":
-                ui.sources_block(message.get("sources", []))
+                assistant_extras(message, key=f"history_{index}")
 
+    photo = scan_form()
     typed = st.chat_input("Le Nutella est-il bien noté ? Propose-moi mieux.")
     question = typed or state.pop_pending_question()
-    if not question:
+    if photo is None and not question:
         return
+    shown = f"📷 Photo envoyée — {photo['question'] or 'Quel est ce produit ?'}" if photo else question
     with st.chat_message("user"):
-        st.write(question)
+        st.write(shown)
     with st.chat_message("assistant"):
         try:
             with st.spinner("L'assistant réfléchit (plusieurs secondes)…"):
-                answer = get_client().ask(question, history=history[-HISTORY_SENT:])
+                answer = (get_client().scan(photo["bytes"], photo["name"], photo["type"], photo["question"])
+                          if photo else get_client().ask(question, history=history[-HISTORY_SENT:]))
         except APIError as error:
             ui.show_error(error, "Assistant")
             return
         st.write(answer["reponse"])
-        ui.sources_block(answer.get("sources", []))
+        message = {"role": "assistant", "content": answer["reponse"], "sources": answer.get("sources", []),
+                   "scan": answer.get("scan")}
+        assistant_extras(message, key="latest")
         st.caption(f"{answer.get('modele') or 'modèle inconnu'} · {answer['latence_s']:.1f} s · {answer['issue']}")
-    history.append({"role": "user", "content": question})
-    history.append({"role": "assistant", "content": answer["reponse"], "sources": answer.get("sources", [])})
+    history.append({"role": "user", "content": shown})
+    history.append(message)
+
+
+def scan_form() -> dict | None:
+    """Le « scan » (NSP-1) : la photo du code-barres ou de l'étiquette, envoyée à l'assistant.
+
+    Sur un téléphone, le sélecteur de fichier propose directement l'appareil photo. Renvoie la photo et la
+    question au moment de l'envoi, ``None`` sinon.
+    """
+    with st.expander("📷 Scanner un produit (photo du code-barres ou de l'étiquette)"), \
+            st.form("scan_form", clear_on_submit=True):
+        upload = st.file_uploader("Photo", type=["jpg", "jpeg", "png", "webp"], key="scan_photo")
+        question = st.text_input("Question (facultatif)", placeholder="Est-il bien noté ? Propose-moi mieux.",
+                                 max_chars=300, key="scan_question").strip()
+        if not st.form_submit_button("Envoyer la photo"):
+            return None
+    if upload is None:
+        st.warning("Choisissez d'abord une photo.")
+        return None
+    return {"bytes": upload.getvalue(), "name": upload.name, "type": upload.type, "question": question}
+
+
+def assistant_extras(message: dict, key: str) -> None:
+    """Sous une réponse : la lecture de la photo, un lien vers la fiche du produit reconnu, puis les sources."""
+    scan = message.get("scan")
+    ui.scan_block(scan)
+    if scan and scan.get("code") and st.button("Voir la fiche du produit", key=f"scan_open_{key}"):
+        state.select_product(scan["code"])
+        st.switch_page(PRODUCT_PAGE)
+    ui.sources_block(message.get("sources", []))
 
 
 # Les pages sont des objets : ``st.switch_page(ASSISTANT_PAGE)`` y mène depuis la fiche produit.

@@ -92,6 +92,25 @@ def sources_block(sources: list[dict[str, Any]]) -> None:
             st.markdown(f"- {title}" + (f" — {', '.join(details)}" if details else ""))
 
 
+SCAN_STATUSES = {
+    "verifie": ("success", "Produit reconnu dans le catalogue"),
+    "non_verifie": ("warning", "Étiquette lue, mais produit introuvable dans le catalogue : les valeurs viennent "
+                               "de la photo et n'ont pas été vérifiées"),
+    "illisible": ("warning", "Photo illisible : rapprochez-vous du code-barres, avec un bon éclairage, et réessayez"),
+}
+
+
+def scan_block(scan: dict[str, Any] | None) -> None:
+    """Ce que le scanner a lu sur la photo (NSP-1) : statut, produit retrouvé, alertes de lecture."""
+    if not scan:
+        return
+    level, text = SCAN_STATUSES.get(scan.get("statut"), SCAN_STATUSES["illisible"])
+    name = f" : **{scan['nom']}** (code {scan['code']})" if scan.get("code") else ""
+    (st.success if level == "success" else st.warning)(f"📷 {text}{name}.")
+    for alert in scan.get("alertes") or []:
+        st.caption(f"⚠️ {alert}")
+
+
 def nutrients_table(values: dict[str, float | None]) -> pd.DataFrame:
     """``{"sucres": 56.3, "fibres": None}`` → tableau « Nutriment / Pour 100 g » (inconnu : « — »)."""
     rows = [{"Nutriment": NUTRIENT_LABELS.get(name, name), "Pour 100 g": "—" if value is None else f"{value:g}"}

@@ -140,11 +140,17 @@ class FakeAssistant:
     def __init__(self, outcome: str = "answered") -> None:
         self.outcome = outcome
         self.calls: list[tuple[str, list]] = []
+        self.images: list[bytes | None] = []
 
-    def ask(self, question: str, history: list | None = None, **_: Any) -> AssistantAnswer:
+    def ask(self, question: str, history: list | None = None, image: bytes | None = None,
+            **_: Any) -> AssistantAnswer:
         self.calls.append((question, history or []))
+        self.images.append(image)
+        scan = None if image is None else {
+            "statut": "verifie", "produit": {"nom": "NUTELLA", "marque": None, "code_barres": "3017620422003"},
+            "fiche_catalogue": {"code": "3017620422003", "nom": "Nutella"}, "alertes": []}
         return AssistantAnswer(question=question, text="Le Nutella est classé E.", outcome=self.outcome,
-                               model="fake-model", input_tokens=120, output_tokens=12, latency_s=0.05,
+                               model="fake-model", input_tokens=120, output_tokens=12, latency_s=0.05, scan=scan,
                                tool_calls=[ToolTrace(name="chercher_produit", arguments="{}",
                                                      result={"statut": "ok", "produits": [{"code": "3017620422003"}]},
                                                      latency_s=0.01)])

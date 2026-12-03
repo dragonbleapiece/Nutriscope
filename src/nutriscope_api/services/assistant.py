@@ -56,11 +56,23 @@ def model_name(assistant: Any) -> str:
     return getattr(config, "chat_model", None) or "unknown"
 
 
-def ask(assistant: Any, question: str, history: list[dict[str, str]]) -> dict[str, Any]:
-    """Pose la question (avec l'historique) et renvoie les champs de ``AssistantResponseDTO``."""
+def scan_summary(scan: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Le résultat du scanner réduit à ce qu'en affiche le front (champs de ``ScanDTO``)."""
+    if scan is None:
+        return None
+    sheet = scan.get("fiche_catalogue") or {}
+    read = scan.get("produit") or {}
+    return {"statut": scan.get("statut", "illisible"), "code": sheet.get("code"),
+            "nom": sheet.get("nom") or read.get("nom"), "code_lu": read.get("code_barres"),
+            "alertes": list(scan.get("alertes") or [])}
+
+
+def ask(assistant: Any, question: str, history: list[dict[str, str]], image: bytes | None = None) -> dict[str, Any]:
+    """Pose la question (avec l'historique, et la photo s'il y en a une) et renvoie les champs de ``AssistantResponseDTO``."""
     model = model_name(assistant)
     with metrics.LLM_IN_PROGRESS.labels(model).track_inprogress():
-        answer = assistant.ask(question, history=history)
+        answer = (assistant.ask(question, history=history) if image is None
+                  else assistant.ask(question, image=image, history=history))
 
     model = answer.model or model
     failed = answer.outcome.startswith(ERROR_OUTCOME_PREFIX)
@@ -78,6 +90,7 @@ def ask(assistant: Any, question: str, history: list[dict[str, str]]) -> dict[st
         "modele": answer.model,
         "outils": [{"nom": trace.name, "latence_s": round(trace.latency_s, 3)} for trace in answer.tool_calls],
         "sources": answer.sources(),
+        "scan": scan_summary(answer.scan),
         "tokens_entree": answer.input_tokens,
         "tokens_sortie": answer.output_tokens,
         "latence_s": round(answer.latency_s, 3),

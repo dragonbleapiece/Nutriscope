@@ -99,7 +99,9 @@ def create_app(settings: Settings | None = None, *,
 
         # Même base que les routes produits : les fiches de l'assistant et de l'API ont les mêmes valeurs
         catalog = HybridCatalog.from_env(engine=app.state.engine)
-        return Assistant.from_env(catalog=catalog, with_scanner=False, substitution_engine=substitution_engine)
+        # Scanner d'étiquettes branché (NSP-1) : une photo envoyée à POST /assistant/scan est lue par le modèle
+        # de vision, son code-barres vérifié (clé de contrôle) puis cherché dans le catalogue
+        return Assistant.from_env(catalog=catalog, with_scanner=True, substitution_engine=substitution_engine)
 
     make_assistant = assistant_factory or default_assistant
 
