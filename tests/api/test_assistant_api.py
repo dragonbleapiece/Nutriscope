@@ -16,6 +16,7 @@ def test_assistant_answers(client, assistant):
     assert body["modele"] == "fake-model"
     assert body["outils"] == [{"nom": "chercher_produit", "latence_s": 0.01}]
     assert body["tokens_entree"] == 120 and body["tokens_sortie"] == 12
+    assert [source["editeur"] for source in body["sources"]] == ["Open Food Facts contributors (licence ODbL)"]
     assert assistant.calls == [("Le Nutella est-il bien noté ?", [])]
 
 

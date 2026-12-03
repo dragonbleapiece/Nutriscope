@@ -58,6 +58,9 @@ CLARIFICATION_CHOICES = 3
 NOT_IN_DOCUMENTS_TEXT = ("Les documents de référence de NutriScope ne traitent pas cette question. Je peux en "
                          "revanche vous renseigner sur le Nutri-Score et les valeurs nutritionnelles des produits "
                          "du catalogue.")
+# Source affichée pour toute valeur tirée du catalogue (fiches, listes, substituts)
+CATALOG_SOURCE = {"titre": "Base de données Open Food Facts", "editeur": "Open Food Facts contributors (licence ODbL)",
+                  "url": "https://world.openfoodfacts.org", "page": None, "mis_a_jour": None}
 UNVERIFIED_PREFIX = "Lecture de l'étiquette non vérifiée dans le catalogue : "
 
 
@@ -94,6 +97,28 @@ class AssistantAnswer:
     unsupported_numbers: list[str] = field(default_factory=list)
     scan: dict[str, Any] | None = None
     standalone_question: str | None = None   # relance réécrite par la conversation (TP 21), donnée à l'agent
+
+    def sources(self) -> list[dict[str, Any]]:
+        """Les sources sur lesquelles s'appuie la réponse, sans doublon, dans l'ordre où les outils les ont rendues.
+
+        - un passage de ``chercher_document`` : sa source (titre, éditeur, lien, page, date de mise à jour) ;
+        - une fiche, une liste ou des substituts du catalogue, ou une étiquette vérifiée par le scanner :
+          ``Open Food Facts`` (crédit exigé par la licence ODbL).
+
+        Une réponse sans source (refus, demande de précision, réponse de repli vide) rend ``[]``.
+        """
+        found: dict[tuple, dict[str, Any]] = {}
+        uses_catalog = bool(self.scan and self.scan.get("produit"))
+        for trace in self.tool_calls:
+            for passage in trace.result.get("passages") or []:
+                key = (passage.get("source") or passage.get("titre"), passage.get("page"))
+                found.setdefault(key, {"titre": passage.get("titre"), "editeur": passage.get("editeur"),
+                                       "url": passage.get("url"), "page": passage.get("page"),
+                                       "mis_a_jour": passage.get("mis_a_jour")})
+            uses_catalog = uses_catalog or bool(trace.result.get("produits") or trace.result.get("substituts"))
+        if uses_catalog:
+            found[(CATALOG_SOURCE["titre"], None)] = CATALOG_SOURCE
+        return list(found.values())
 
     def show(self) -> None:
         """Trace lisible pour les notebooks : question, appels d'outil et résultats, réponse, mesures."""

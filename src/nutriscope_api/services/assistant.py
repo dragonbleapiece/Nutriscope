@@ -77,6 +77,7 @@ def ask(assistant: Any, question: str, history: list[dict[str, str]]) -> dict[st
         "issue": answer.outcome,
         "modele": answer.model,
         "outils": [{"nom": trace.name, "latence_s": round(trace.latency_s, 3)} for trace in answer.tool_calls],
+        "sources": answer.sources(),
         "tokens_entree": answer.input_tokens,
         "tokens_sortie": answer.output_tokens,
         "latence_s": round(answer.latency_s, 3),

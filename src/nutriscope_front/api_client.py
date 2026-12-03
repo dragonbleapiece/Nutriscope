@@ -186,13 +186,15 @@ class APIClient:
 
     # --- Assistant : POST /assistant -------------------------------------------------------------
 
-    def ask(self, question: str, history: list[dict[str, str]]) -> dict[str, Any]:
-        """``POST /assistant`` → ``{"reponse", "issue", "modele", "outils", "latence_s", ...}``.
+    def ask(self, question: str, history: list[dict[str, Any]]) -> dict[str, Any]:
+        """``POST /assistant`` → ``{"reponse", "issue", "modele", "outils", "sources", "latence_s", ...}``.
 
-        L'API est sans état : on renvoie l'historique (``[{"role", "content"}]``) à chaque question.
+        L'API est sans état : on renvoie l'historique à chaque question, réduit à ``{"role", "content"}``
+        (les sources gardées pour l'affichage ne font pas partie du contrat).
         """
+        messages = [{"role": message["role"], "content": message["content"]} for message in history]
         return self._request("POST", "/assistant", timeout_s=LLM_TIMEOUT_S,
-                             json={"question": question, "historique": history})
+                             json={"question": question, "historique": messages})
 
 
 @st.cache_resource(show_spinner=False)

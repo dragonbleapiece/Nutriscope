@@ -76,6 +76,22 @@ PRODUCT_COLUMNS = {
 }
 
 
+def sources_block(sources: list[dict[str, Any]]) -> None:
+    """Les sources d'une réponse de l'assistant (NSP-16), repliées sous la réponse ; aucune : on le dit."""
+    if not sources:
+        st.caption("Réponse sans source documentaire.")
+        return
+    with st.expander(f"Sources ({len(sources)})"):
+        for source in sources:
+            title = source.get("titre") or "Document"
+            title = f"[{title}]({source['url']})" if source.get("url") else title
+            details = [part for part in (source.get("editeur"),
+                                         f"page {source['page']}" if source.get("page") else None,
+                                         f"mis à jour le {source['mis_a_jour']}" if source.get("mis_a_jour") else None)
+                       if part]
+            st.markdown(f"- {title}" + (f" — {', '.join(details)}" if details else ""))
+
+
 def nutrients_table(values: dict[str, float | None]) -> pd.DataFrame:
     """``{"sucres": 56.3, "fibres": None}`` → tableau « Nutriment / Pour 100 g » (inconnu : « — »)."""
     rows = [{"Nutriment": NUTRIENT_LABELS.get(name, name), "Pour 100 g": "—" if value is None else f"{value:g}"}

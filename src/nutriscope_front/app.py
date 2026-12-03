@@ -219,6 +219,8 @@ def assistant_page() -> None:
     for message in history:
         with st.chat_message(message["role"]):
             st.write(message["content"])
+            if message["role"] == "assistant":
+                ui.sources_block(message.get("sources", []))
 
     question = st.chat_input("Le Nutella est-il bien noté ? Propose-moi mieux.")
     if not question:
@@ -233,9 +235,10 @@ def assistant_page() -> None:
             ui.show_error(error, "Assistant")
             return
         st.write(answer["reponse"])
+        ui.sources_block(answer.get("sources", []))
         st.caption(f"{answer.get('modele') or 'modèle inconnu'} · {answer['latence_s']:.1f} s · {answer['issue']}")
     history.append({"role": "user", "content": question})
-    history.append({"role": "assistant", "content": answer["reponse"]})
+    history.append({"role": "assistant", "content": answer["reponse"], "sources": answer.get("sources", [])})
 
 
 sidebar_status()

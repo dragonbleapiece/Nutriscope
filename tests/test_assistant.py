@@ -392,3 +392,36 @@ def test_answer_from_memory_on_a_product_triggers_a_product_search():
     assert [trace.name for trace in answer.tool_calls] == ["chercher_produit"]
     assert answer.tool_calls[0].result["statut"] == "ok" and documents.questions == []
     assert answer.outcome == "reviewed"
+
+
+# --- Sources de la réponse (NSP-16) -------------------------------------------------------------
+
+def _answer(*results, scan=None):
+    from nutriscope.assistant.agent import AssistantAnswer, ToolTrace
+    traces = [ToolTrace("outil", {}, result, 0.0) for result in results]
+    return AssistantAnswer(question="q", text="r", outcome="answered", tool_calls=traces, scan=scan)
+
+
+PASSAGE = {"texte": "…", "source": "sante-publique-france-ns", "titre": "Nutri-Score", "editeur": "Santé publique France",
+           "url": "https://www.santepubliquefrance.fr", "page": 3, "mis_a_jour": "2024-01-01", "pertinence": 0.8}
+
+
+def test_document_passages_are_sources_without_duplicates():
+    sources = _answer({"statut": "ok", "passages": [PASSAGE, dict(PASSAGE, texte="autre")]}).sources()
+    assert sources == [{"titre": "Nutri-Score", "editeur": "Santé publique France",
+                        "url": "https://www.santepubliquefrance.fr", "page": 3, "mis_a_jour": "2024-01-01"}]
+
+
+def test_catalog_values_credit_open_food_facts():
+    from nutriscope.assistant.agent import CATALOG_SOURCE
+    sources = _answer({"statut": "ok", "passages": [PASSAGE]}, {"statut": "ok", "produits": [{"code": "1"}]},
+                      {"statut": "ok", "substituts": [{"code": "2"}]}).sources()
+    assert [source["titre"] for source in sources] == ["Nutri-Score", CATALOG_SOURCE["titre"]]
+
+
+def test_scanned_label_credits_open_food_facts():
+    assert _answer(scan={"produit": {"nom": "x"}}).sources()[0]["editeur"].startswith("Open Food Facts")
+
+
+def test_answer_without_tool_result_has_no_source():
+    assert _answer({"statut": "introuvable", "passages": []}, {"statut": "introuvable", "produits": []}).sources() == []

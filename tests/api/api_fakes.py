@@ -145,5 +145,6 @@ class FakeAssistant:
         self.calls.append((question, history or []))
         return AssistantAnswer(question=question, text="Le Nutella est classé E.", outcome=self.outcome,
                                model="fake-model", input_tokens=120, output_tokens=12, latency_s=0.05,
-                               tool_calls=[ToolTrace(name="chercher_produit", arguments="{}", result={},
+                               tool_calls=[ToolTrace(name="chercher_produit", arguments="{}",
+                                                     result={"statut": "ok", "produits": [{"code": "3017620422003"}]},
                                                      latency_s=0.01)])
