@@ -24,6 +24,7 @@ CHAT_KEY = "nutriscope_chat"         # list[dict] : l'historique de l'assistant 
 FLASH_KEY = "nutriscope_flash"       # tuple(niveau, texte) : un message à afficher après un st.rerun()
 PRODUCT_KEY = "nutriscope_code"      # str : le code-barres du produit affiché sur la page Produit
 SEARCH_KEY = "nutriscope_search"     # str : le texte de la dernière recherche par nom
+PENDING_QUESTION_KEY = "nutriscope_pending_question"   # str : question à poser en arrivant sur l'assistant
 
 
 # --- Message « flash » : survivre à un st.rerun() ----------------------------------------------
@@ -84,3 +85,16 @@ def start_search(text: str) -> None:
     """Affiche les résultats de la recherche ``text`` à la place de la fiche."""
     st.session_state[SEARCH_KEY] = text
     st.session_state[PRODUCT_KEY] = None
+
+
+# --- Question préparée depuis une fiche (NSP-4) ------------------------------------------------------
+
+
+def prepare_question(text: str) -> None:
+    """La page Assistant posera ``text`` à sa prochaine exécution, comme si l'utilisateur l'avait tapée."""
+    st.session_state[PENDING_QUESTION_KEY] = text
+
+
+def pop_pending_question() -> str | None:
+    """La question préparée, une seule fois (elle est effacée en la lisant)."""
+    return st.session_state.pop(PENDING_QUESTION_KEY, None)

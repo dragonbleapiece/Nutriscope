@@ -108,6 +108,14 @@ def product_page() -> None:
         product_sheet(state.selected_product())
 
 
+def product_question(product: dict) -> str:
+    """La question posée à l'assistant depuis la fiche (NSP-4). Le code-barres lève toute ambiguïté :
+    l'outil ``chercher_produit`` le préfère au nom."""
+    name = product["nom"] or "ce produit"
+    return (f"Que penser de « {name} » (code-barres {product['code']}) ? "
+            "Explique-moi simplement ses qualités nutritionnelles et ce qu'il faut surveiller.")
+
+
 def search_results(text: str) -> None:
     """Les produits dont le nom ou la marque contient ``text`` ; un clic ouvre la fiche (NSP-2)."""
     try:
@@ -137,6 +145,9 @@ def product_sheet(code: str) -> None:
         return
 
     ui.product_card(product)
+    if st.button("💬 Demander conseil à l'assistant sur ce produit", key="ask_about_product"):
+        state.prepare_question(product_question(product))
+        st.switch_page(ASSISTANT_PAGE)
     ui.highlights_section(score)
     if score.get("score_nutriscore") is not None:
         st.caption(f"Nutri-Score : {score['score_nutriscore']} points · éco-score : {score.get('eco_score') or '—'}")
@@ -222,7 +233,8 @@ def assistant_page() -> None:
             if message["role"] == "assistant":
                 ui.sources_block(message.get("sources", []))
 
-    question = st.chat_input("Le Nutella est-il bien noté ? Propose-moi mieux.")
+    typed = st.chat_input("Le Nutella est-il bien noté ? Propose-moi mieux.")
+    question = typed or state.pop_pending_question()
     if not question:
         return
     with st.chat_message("user"):
@@ -241,10 +253,11 @@ def assistant_page() -> None:
     history.append({"role": "assistant", "content": answer["reponse"], "sources": answer.get("sources", [])})
 
 
+# Les pages sont des objets : ``st.switch_page(ASSISTANT_PAGE)`` y mène depuis la fiche produit.
+PRODUCT_PAGE = st.Page(product_page, title="Produit", icon="🔎", url_path="produit", default=True)
+CATALOG_PAGE = st.Page(catalog_page, title="Catalogue", icon="🛒", url_path="catalogue")
+ASSISTANT_PAGE = st.Page(assistant_page, title="Assistant", icon="🤖", url_path="assistant")
+
 sidebar_status()
-page = st.navigation([
-    st.Page(product_page, title="Produit", icon="🔎", url_path="produit", default=True),
-    st.Page(catalog_page, title="Catalogue", icon="🛒", url_path="catalogue"),
-    st.Page(assistant_page, title="Assistant", icon="🤖", url_path="assistant"),
-])
+page = st.navigation([PRODUCT_PAGE, CATALOG_PAGE, ASSISTANT_PAGE])
 page.run()
