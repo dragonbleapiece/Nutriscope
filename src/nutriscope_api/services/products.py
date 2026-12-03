@@ -22,17 +22,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select, union
 from sqlalchemy.orm import Session
 
-from nutriscope.catalog import EXTRA_NUTRIENTS, build_fiche, code_variants, to_number
+from nutriscope.catalog import EXTRA_NUTRIENTS, build_fiche, code_variants, normalize_text, to_number
 from nutriscope_api.core.errors import NotFoundError
 from nutriscope_api.services.prediction import with_estimate
-from nutriscope.db.models import Brand, Product, Score
+from nutriscope.db.models import Brand, Product, Score, products_brands
 
 # Composantes du Nutri-Score : ce qui ajoute des points (à limiter) et ce qui en retire (à favoriser)
 NEGATIVE_COMPONENTS = ("kcal", "satures", "sucres", "sel")
 POSITIVE_COMPONENTS = ("fibres", "proteines")
+# En dessous de 3 caractères, l'index trigramme ne sert pas : parcours complet du catalogue (≈ 8 s mesurées)
+MIN_SEARCH_LENGTH = 3
 
 
 def find_row(session: Session, code: str) -> dict[str, Any]:
@@ -52,14 +54,22 @@ def find_row(session: Session, code: str) -> dict[str, Any]:
 
 
 def name_condition(text: str):
-    """Le nom, la dénomination ou une marque du produit contient ``text`` (sans tenir compte de la casse).
+    """Le nom ou une marque du produit contient ``text``, casse et accents ignorés.
 
+    Les deux côtés passent par ``normalize_text`` : la fonction SQL de la base (``db/sql_objects.py``) et sa
+    jumelle Python (``nutriscope.catalog``) retirent exactement les mêmes accents : « pate » trouve « Pâte ».
     ``autoescape`` : un ``%`` ou un ``_`` saisi par l'utilisateur est cherché tel quel, pas comme joker SQL.
+
+    Mesuré sur la base complète (≈ 1 M produits) : l'**union** des deux recherches laisse chacune utiliser son
+    index trigramme (``idx_product_name_search``, ``idx_brand_name_search``) et répond en ≈ 0,3 s ; un ``OR``
+    entre le nom et la marque force un parcours complet (≈ 3,3 s). La dénomination (``generic_name``) n'est
+    pas cherchée : non indexée, elle coûte ≈ 0,7 s et elle est vide dans le catalogue chargé.
     """
-    needle = text.lower()
-    return or_(func.lower(Product.name).contains(needle, autoescape=True),
-               func.lower(Product.generic_name).contains(needle, autoescape=True),
-               Product.brands.any(func.lower(Brand.name).contains(needle, autoescape=True)))
+    needle = normalize_text(text)
+    by_name = select(Product.code).where(func.normalize_text(Product.name).contains(needle, autoescape=True))
+    by_brand = (select(products_brands.c.product_code).join(Brand)
+                .where(func.normalize_text(Brand.name).contains(needle, autoescape=True)))
+    return Product.code.in_(union(by_name, by_brand))
 
 
 def list_products(session: Session, *, limit: int, offset: int, nutriscore: str | None = None,
@@ -68,7 +78,7 @@ def list_products(session: Session, *, limit: int, offset: int, nutriscore: str 
     """Une page du catalogue, triée par code-barres (champs de ``ProductPageDTO``).
 
     ``total`` compte tous les produits qui passent les filtres, pas seulement ceux de la page.
-    Un filtre absent n'ajoute aucune condition. ``q`` cherche dans le nom, la dénomination et les marques.
+    Un filtre absent n'ajoute aucune condition. ``q`` cherche dans le nom et les marques (``name_condition``).
     """
     conditions = []
     if q and q.strip():

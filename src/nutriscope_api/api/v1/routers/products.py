@@ -28,6 +28,7 @@ from nutriscope_api.schemas.common import error_responses
 from nutriscope_api.schemas.products import (BARCODE_PATTERN, EXAMPLE_CODE, Grade, ProductDTO, ProductPageDTO,
                                              ScoreDTO, SubstitutesDTO)
 from nutriscope_api.services import products as product_service
+from nutriscope_api.services.products import MIN_SEARCH_LENGTH
 from nutriscope_api.services import substitution as substitution_service
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -47,9 +48,9 @@ def get_products(
     nutriscore: Grade | None = Query(default=None, description="Ne garder qu'une lettre du Nutri-Score"),
     rayon: str | None = Query(default=None, max_length=100, description="Ne garder qu'un rayon (groupe PNNS 1)",
                               examples=["Sugary snacks"]),
-    q: str | None = Query(default=None, min_length=2, max_length=100,
-                          description="Texte cherché dans le nom, la dénomination ou la marque (sans tenir compte "
-                                      "de la casse)", examples=["nutella"]),
+    q: str | None = Query(default=None, min_length=MIN_SEARCH_LENGTH, max_length=100,
+                          description="Texte cherché dans le nom ou la marque (casse et accents ignorés ; 3 caractères "
+                                      "au moins, la taille d'un trigramme de l'index)", examples=["nutella"]),
 ) -> ProductPageDTO:
     """Le catalogue, page par page, trié par code-barres. Chaque produit a la même fiche que ``GET /products/{code}``.
 

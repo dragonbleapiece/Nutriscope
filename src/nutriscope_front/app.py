@@ -40,6 +40,7 @@ st.set_page_config(page_title="NutriScope", page_icon="🍽️", layout="wide", 
 
 PAGE_SIZE = 20
 SEARCH_LIMIT = 10
+MIN_SEARCH_LENGTH = 3     # comme l'API (index trigramme)
 # La note de cadrage fixe 1 à 3 alternatives : au-delà, l'utilisatrice en rayon ne les lit plus.
 SUBSTITUTES_SHOWN = 3
 EXAMPLE_CODE = "3017620422003"
@@ -96,8 +97,8 @@ def product_page() -> None:
     if submitted:
         if BARCODE.match(query):
             state.select_product(query)
-        elif len(query) < 2:
-            st.warning("Saisissez un code-barres ou au moins 2 caractères du nom.")
+        elif len(query) < MIN_SEARCH_LENGTH:
+            st.warning(f"Saisissez un code-barres ou au moins {MIN_SEARCH_LENGTH} caractères du nom.")
             return
         else:
             state.start_search(query)
@@ -207,7 +208,7 @@ def catalog_page() -> None:
     try:
         page = get_client().products(limit=PAGE_SIZE, offset=(page_number - 1) * PAGE_SIZE,
                                      nutriscore=None if grade == "Tous" else grade, rayon=rayon or None,
-                                     q=text if len(text) >= 2 else None)
+                                     q=text if len(text) >= MIN_SEARCH_LENGTH else None)
     except APIError as error:
         ui.show_error(error, "Catalogue")
         return

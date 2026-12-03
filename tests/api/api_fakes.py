@@ -11,11 +11,12 @@ import sqlite3
 from typing import Any
 
 import pandas as pd
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from nutriscope.catalog import normalize_text
 from nutriscope.assistant.agent import AssistantAnswer, ToolTrace
 from nutriscope.nutriscore_model import Prediction
 from nutriscope.substitution import OUTPUT_COLUMNS, NotSubstitutableError, ProductNotFoundError
@@ -61,6 +62,9 @@ def make_engine(rows: dict[str, dict[str, Any]]) -> Engine:
     Un produit sans valeur nutritionnelle (ou sans score) n'a pas de ligne ``nutrition`` (ou ``score``).
     """
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    # La fonction SQL normalize_text de PostgreSQL (db/sql_objects.py), remplacée par sa jumelle Python
+    event.listen(engine, "connect", lambda connection, _: connection.create_function(
+        "normalize_text", 1, lambda value: normalize_text(value or ""), deterministic=True))
     Base.metadata.create_all(engine)
     nutrition_columns = [column.name for column in Nutrition.__table__.columns if column.name != "product_code"]
     score_columns = [column.name for column in Score.__table__.columns if column.name != "product_code"]
