@@ -41,6 +41,7 @@ from sqlalchemy_utils import create_database, database_exists
 
 from .catalog import normalize_text
 from .db import migrate
+from .db.models import NUTRITION_COLUMNS, PRODUCT_COLUMNS, SCORE_COLUMNS
 from .options import CONFIG_PATH, DB_PASSWORD_ENV, DEFAULT_DB_PASSWORD_FILE, db_credentials, read_options
 
 COPY_CHUNKSIZE = 100_000              # lignes converties puis envoyées à COPY par bloc
@@ -50,47 +51,6 @@ MAX_TAG_LENGTH = 255                  # VARCHAR(255) des tables de référence
 INVALID_TAGS = {"xx:none", "en:none", "en:undefined"}
 TAG_SEPARATOR = ","
 
-# Colonne du DataFrame nettoyé → colonne de la table
-PRODUCT_COLUMNS = {
-    "code": "code",
-    "product_name": "name",
-    "generic_name": "generic_name",
-    "quantity": "quantity",
-    "ingredients_text": "ingredients_text",
-    "main_category": "main_category",
-    "pnns_groups_1": "pnns_group_1",
-    "pnns_groups_2": "pnns_group_2",
-    "created_t": "created_at",
-    "last_modified_t": "last_modified_at",
-    "completeness": "completeness",
-    "image_url": "image_url",
-    "image_small_url": "image_small_url",
-    "image_ingredients_url": "image_ingredients_url",
-    "image_ingredients_small_url": "image_ingredients_small_url",
-    "image_nutrition_url": "image_nutrition_url",
-    "image_nutrition_small_url": "image_nutrition_small_url",
-}
-NUTRITION_COLUMNS = {
-    "code": "product_code",
-    "energy_100g": "energy_100g",
-    "energy-kcal_100g": "energy_kcal_100g",
-    "fat_100g": "fat_100g",
-    "saturated-fat_100g": "saturated_fat_100g",
-    "carbohydrates_100g": "carbohydrates_100g",
-    "sugars_100g": "sugars_100g",
-    "fiber_100g": "fiber_100g",
-    "proteins_100g": "proteins_100g",
-    "salt_100g": "salt_100g",
-    "sodium_100g": "sodium_100g",
-    "fruits-vegetables-legumes_100g": "fruits_vegetables_legumes_100g",
-}
-SCORE_COLUMNS = {
-    "code": "product_code",
-    "nutriscore_score": "nutriscore",
-    "nutriscore_grade": "nutriscore_grade",
-    "nova_group": "nova_group",
-    "environmental_score_grade": "environmental_score_grade",
-}
 # Colonne de tags → (table de référence, table de relation, clé étrangère)
 RELATIONSHIPS = {
     "food_groups_tags": ("food_groups", "products_food_groups", "food_group_id"),

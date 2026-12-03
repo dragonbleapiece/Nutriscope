@@ -27,6 +27,16 @@ NUTRIENT_LABELS = {
 }
 
 
+def number(value: float) -> str:
+    """Nombre à la française : 0.2 → « 0,2 »."""
+    return f"{value:g}".replace(".", ",")
+
+
+def percent(fraction: float) -> str:
+    """0.831 → « 83 % »."""
+    return f"{round(100 * fraction)} %"
+
+
 def grade_badge(grade: str | None) -> str:
     """« E » → « 🔴 E » ; ``None`` → « non calculé »."""
     return GRADE_BADGES.get(grade or "", "non calculé")
@@ -73,12 +83,36 @@ def nutrients_table(values: dict[str, float | None]) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["Nutriment", "Pour 100 g"])
 
 
+# Origine de la lettre (``nutriscore_source`` de l'API) : libellé de la métrique et phrase sous la fiche
+SOURCE_LABELS = {"officiel": "Nutri-Score", "predit": "Nutri-Score estimé"}
+INSUFFICIENT_DATA = "Données insuffisantes pour estimer le score"
+
+
+def score_origin(product: dict[str, Any]) -> tuple[str, str]:
+    """``(niveau, phrase)`` qui dit d'où vient la lettre et quelle confiance lui accorder (NSP-5, NSP-7).
+
+    L'indice de confiance est **toujours** affiché : « officiel » pour un score d'Open Food Facts,
+    un pourcentage pour une estimation.
+    """
+    source, confidence = product.get("nutriscore_source"), product.get("confiance")
+    if source == "officiel":
+        return "info", "Indice de confiance : score officiel, calculé par Open Food Facts à partir de l'étiquette."
+    if source == "predit":
+        return "info", (f"Indice de confiance : {percent(confidence)}. L'étiquette ne donne pas le Nutri-Score : "
+                        "cette lettre est **estimée** par notre modèle à partir des valeurs nutritionnelles.")
+    if source == "donnees_insuffisantes":
+        detail = (f" (confiance du modèle : {percent(confidence)}, trop faible pour afficher une lettre)"
+                  if confidence is not None else " : il manque trop de valeurs nutritionnelles sur la fiche")
+        return "warning", f"{INSUFFICIENT_DATA}{detail}."
+    return "warning", "Nutri-Score non disponible pour ce produit pour le moment."
+
+
 def product_card(product: dict[str, Any]) -> None:
     """La fiche d'un produit (``ProductDTO``)."""
     st.subheader(product["nom"] or f"Produit {product['code']}")
     grade_column, nova_column, rayon_column = st.columns(3)
-    grade_column.metric("Nutri-Score", grade_badge(product["nutriscore"]),
-                        help="Points : plus c'est bas, mieux c'est")
+    grade_column.metric(SOURCE_LABELS.get(product.get("nutriscore_source"), "Nutri-Score"),
+                        grade_badge(product["nutriscore"]), help="De A (meilleur) à E")
     nova_column.metric("NOVA", product["nova"] or "—", help="1 à 4 : degré de transformation")
     rayon_column.metric("Rayon", product["rayon"] or "—")
     details = [f"Code {product['code']}"]
@@ -89,8 +123,10 @@ def product_card(product: dict[str, Any]) -> None:
     st.caption(" · ".join(details))
     if product.get("labels"):
         st.write("Labels : " + ", ".join(product["labels"]))
-    if product.get("donnees_incompletes"):
-        st.info("Données incomplètes : le Nutri-Score ou un nutriment manque pour ce produit.")
+    level, origin = score_origin(product)
+    (st.warning if level == "warning" else st.caption)(origin)
+    if product.get("donnees_incompletes") and product.get("nutriscore_source") == "officiel":
+        st.caption("Certaines valeurs nutritionnelles manquent sur la fiche (affichées « — »).")
     if product.get("ingredients"):
         with st.expander("Ingrédients"):
             st.write(product["ingredients"])
@@ -133,3 +169,60 @@ def substitute_row(substitute: dict[str, Any]) -> None:
                          f"{grade_badge(substitute['nutriscore'])}{shared}")
     button_column.button("Voir la fiche", key=f"substitute_{substitute['code']}", on_click=open_product,
                          args=(substitute["code"],), width="stretch")
+
+
+# --- Points forts et points à surveiller (NSP-5) ------------------------------------------------------------
+# Seuils pour 100 g. « À surveiller » : seuils « élevé » des repères nutritionnels de la Food Standards Agency
+# (étiquetage tricolore britannique) ; « points forts » : allégations nutritionnelles européennes (règlement
+# CE 1924/2006 : « source de fibres » dès 3 g, « source de protéines » dès 12 % de l'énergie) et seuil à partir
+# duquel le Nutri-Score compte les fruits et légumes (40 %). Le ton reste informatif : on décrit le produit,
+# on ne juge pas la personne qui l'achète.
+HIGH_THRESHOLDS = {"sucres": (22.5, "sucres"), "satures": (5.0, "graisses saturées"), "sel": (1.5, "sel")}
+LOW_THRESHOLDS = {"sucres": (5.0, "sucres"), "satures": (1.5, "graisses saturées"), "sel": (0.3, "sel")}
+FIBER_SOURCE_G = 3.0
+PROTEIN_ENERGY_SHARE = 0.12
+FRUITS_VEGETABLES_PCT = 40.0
+
+
+def nutrition_highlights(score: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """``(points forts, points à surveiller)`` en phrases simples, à partir du ``ScoreDTO``. Valeur inconnue : rien."""
+    limit, favor = score.get("a_limiter", {}), score.get("a_favoriser", {})
+    strengths, watch = [], []
+    for key, (threshold, label) in HIGH_THRESHOLDS.items():
+        value = limit.get(key)
+        if value is not None and value > threshold:
+            watch.append(f"Riche en {label} ({number(value)} g pour 100 g) : plutôt à garder pour de temps en temps.")
+    for key, (threshold, label) in LOW_THRESHOLDS.items():
+        value = limit.get(key)
+        if value is not None and value <= threshold:
+            strengths.append(f"Peu de {label} ({number(value)} g pour 100 g).")
+    fibres = favor.get("fibres")
+    if fibres is not None and fibres >= FIBER_SOURCE_G:
+        strengths.append(f"Source de fibres ({number(fibres)} g pour 100 g).")
+    proteins, kcal = favor.get("proteines"), limit.get("kcal")
+    if proteins is not None and kcal and 4 * proteins / kcal >= PROTEIN_ENERGY_SHARE:
+        strengths.append(f"Source de protéines ({number(proteins)} g pour 100 g).")
+    fruits = favor.get("fruits_legumes_pct")
+    if fruits is not None and fruits >= FRUITS_VEGETABLES_PCT:
+        strengths.append(f"Riche en fruits, légumes ou légumineuses ({number(fruits)} %).")
+    return strengths, watch
+
+
+def highlights_section(score: dict[str, Any]) -> None:
+    strengths, watch = nutrition_highlights(score)
+    if not strengths and not watch:
+        return
+    strength_column, watch_column = st.columns(2)
+    with strength_column:
+        st.markdown("**👍 Points forts**")
+        for sentence in strengths or ["Rien de particulier à signaler."]:
+            st.markdown(f"- {sentence}")
+    with watch_column:
+        st.markdown("**👀 Points à surveiller**")
+        for sentence in watch or ["Rien de particulier à signaler."]:
+            st.markdown(f"- {sentence}")
+
+
+# --- Signalement (NSP-7) ----------------------------------------------------------------------------------
+
+REPORT_LABELS = {"produit_manquant": "Signaler ce produit manquant", "incoherence": "Signaler une incohérence"}

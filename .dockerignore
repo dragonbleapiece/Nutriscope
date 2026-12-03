@@ -1,5 +1,6 @@
 *
 !src/
+!models/nutriscore/
 !tests/api/
 !api/requirements*.txt
 !web/requirements.txt

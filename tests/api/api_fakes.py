@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from nutriscope.assistant.agent import AssistantAnswer, ToolTrace
+from nutriscope.nutriscore_model import Prediction
 from nutriscope.substitution import OUTPUT_COLUMNS, NotSubstitutableError, ProductNotFoundError
 from nutriscope.db.models import Base, Brand, Label, Nutrition, Product, Score
 
@@ -113,6 +114,19 @@ class FakeSubstitutionEngine:
 
 
 # --- Faux assistant ----------------------------------------------------------------------------
+
+class FakePredictor:
+    """Faux modèle de Nutri-Score : rend la prédiction prévue pour chaque code (``None`` : trop peu de données)."""
+
+    def __init__(self, predictions: dict[str, Prediction | None] | None = None) -> None:
+        self.predictions = predictions or {}
+        self.calls: list[str] = []
+        self.metadata = {"model": "fake"}
+
+    def predict(self, row: dict[str, Any]) -> Prediction | None:
+        self.calls.append(row["code"])
+        return self.predictions.get(row["code"])
+
 
 class FakeConfig:
     chat_model = "fake-model"

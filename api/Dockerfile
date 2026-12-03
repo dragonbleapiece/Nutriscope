@@ -21,6 +21,7 @@ COPY api/requirements-dev.txt .
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r requirements-dev.txt
 COPY --chown=appuser:appuser src ./src
+COPY --chown=appuser:appuser models/nutriscore ./models/nutriscore
 COPY --chown=appuser:appuser tests/api ./tests/api
 USER 1000:1000
 EXPOSE 8000
@@ -36,6 +37,7 @@ RUN pytest -q -p no:cacheprovider tests/api
 FROM base AS runner
 COPY --from=builder /install /usr/local
 COPY --chown=appuser:appuser src ./src
+COPY --chown=appuser:appuser models/nutriscore ./models/nutriscore
 USER 1000:1000
 EXPOSE 8000
 # start-period : le moteur de substitution est ajusté sur PostgreSQL au démarrage (≈ 90 s)

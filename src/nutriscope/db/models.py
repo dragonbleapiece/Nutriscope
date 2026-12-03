@@ -75,6 +75,51 @@ def db_column(off_column: str) -> str:
     return off_column.replace("-", "_")
 
 
+# Colonne du DataFrame nettoyé (noms Open Food Facts) → colonne de la table. Utilisées par le
+# chargement (``create_database.prepare_tables``) et, dans l'autre sens, par le modèle de
+# Nutri-Score servi (``nutriscore_model.features_from_row``).
+PRODUCT_COLUMNS = {
+    "code": "code",
+    "product_name": "name",
+    "generic_name": "generic_name",
+    "quantity": "quantity",
+    "ingredients_text": "ingredients_text",
+    "main_category": "main_category",
+    "pnns_groups_1": "pnns_group_1",
+    "pnns_groups_2": "pnns_group_2",
+    "created_t": "created_at",
+    "last_modified_t": "last_modified_at",
+    "completeness": "completeness",
+    "image_url": "image_url",
+    "image_small_url": "image_small_url",
+    "image_ingredients_url": "image_ingredients_url",
+    "image_ingredients_small_url": "image_ingredients_small_url",
+    "image_nutrition_url": "image_nutrition_url",
+    "image_nutrition_small_url": "image_nutrition_small_url",
+}
+NUTRITION_COLUMNS = {
+    "code": "product_code",
+    "energy_100g": "energy_100g",
+    "energy-kcal_100g": "energy_kcal_100g",
+    "fat_100g": "fat_100g",
+    "saturated-fat_100g": "saturated_fat_100g",
+    "carbohydrates_100g": "carbohydrates_100g",
+    "sugars_100g": "sugars_100g",
+    "fiber_100g": "fiber_100g",
+    "proteins_100g": "proteins_100g",
+    "salt_100g": "salt_100g",
+    "sodium_100g": "sodium_100g",
+    "fruits-vegetables-legumes_100g": "fruits_vegetables_legumes_100g",
+}
+SCORE_COLUMNS = {
+    "code": "product_code",
+    "nutriscore_score": "nutriscore",
+    "nutriscore_grade": "nutriscore_grade",
+    "nova_group": "nova_group",
+    "environmental_score_grade": "environmental_score_grade",
+}
+
+
 def bound_constraint(off_column: str, low: float, high: float) -> CheckConstraint:
     """``chk_<nutriment> CHECK (<colonne> BETWEEN low AND high)``, nommée d'après la colonne sans ``_100g``."""
     column = db_column(off_column)
@@ -272,6 +317,30 @@ class Product(Base):
         for column in ("nutriscore", "nutriscore_grade", "nova_group", "environmental_score_grade"):
             row[column] = getattr(self.score, column) if self.score else None
         return row
+
+
+# ============================================================================
+# SIGNALEMENTS DES UTILISATEURS (NSP-7)
+# Un produit absent du catalogue ou une fiche incohérente, signalés depuis le front. Pas de clé
+# étrangère vers products : un produit manquant n'y est justement pas. Aucune donnée personnelle.
+# ============================================================================
+
+REPORT_KINDS = ("produit_manquant", "incoherence")
+REPORT_MESSAGE_MAX_LENGTH = 500
+
+
+class ProductReport(Base):
+    __tablename__ = "product_reports"
+    __table_args__ = (
+        CheckConstraint(f"kind IN {sql_list(REPORT_KINDS)}", name="chk_report_kind"),
+        Index("idx_report_product_code", "product_code"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    product_code: Mapped[str] = mapped_column(String(CODE_LENGTH))
+    kind: Mapped[str] = mapped_column(String(32))
+    message: Mapped[str | None] = mapped_column(String(REPORT_MESSAGE_MAX_LENGTH))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
 # ============================================================================

@@ -178,6 +178,12 @@ class APIClient:
         """``GET /products/{code}/substitutes`` → ``{"code", "substituts"}``."""
         return self._request("GET", f"/products/{code}/substitutes", params={"n": n})
 
+    # --- Signalements : POST /reports ----------------------------------------------------------------
+
+    def report(self, code: str, kind: str, message: str | None = None) -> dict[str, Any]:
+        """``POST /reports`` : ``kind`` vaut ``produit_manquant`` ou ``incoherence``."""
+        return self._request("POST", "/reports", json={"code": code, "type": kind, "message": message or None})
+
     # --- Assistant : POST /assistant -------------------------------------------------------------
 
     def ask(self, question: str, history: list[dict[str, str]]) -> dict[str, Any]:

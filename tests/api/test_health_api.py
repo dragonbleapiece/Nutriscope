@@ -30,6 +30,12 @@ def test_readiness_degraded_without_substitution(app_factory):
     assert response.json()["substitution"] is False
 
 
+def test_readiness_reports_the_prediction_model_without_degrading(app_factory, substitution_engine):
+    response = app_factory(substitution=substitution_engine, predictor=None).get("/health/ready")
+    assert response.status_code == 200                      # sans modèle, les scores officiels restent servis
+    assert response.json()["prediction"] is False
+
+
 def test_duration_header_and_latency_summary(client):
     response = client.get(f"/api/v1/products/{NUTELLA}")
     assert float(response.headers["X-Duration-ms"]) >= 0

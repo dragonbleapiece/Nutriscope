@@ -153,7 +153,7 @@ def test_migrations_build_the_check_constraints_of_the_models(migrated_engine):
         expected = check_constraints(connection, REFERENCE_SCHEMA)
         connection.rollback()                     # le schéma de référence disparaît avec la transaction
 
-    assert len(expected) == 18
+    assert len(expected) == 19                 # 18 contraintes du catalogue + chk_report_kind (0002)
     missing = {key: expected[key] for key in expected.keys() - migrated.keys()}
     extra = {key: migrated[key] for key in migrated.keys() - expected.keys()}
     changed = {key: (migrated[key], expected[key]) for key in expected.keys() & migrated.keys()

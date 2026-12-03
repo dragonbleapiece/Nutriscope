@@ -42,7 +42,8 @@ def ready(request: Request):
     substitution = state.substitution_engine is not None
     ok = database and substitution
     body = ReadinessDTO(status="ok" if ok else "degraded", version=__version__,
-                        environment=state.settings.environment, database=database, substitution=substitution)
+                        environment=state.settings.environment, database=database, substitution=substitution,
+                        prediction=state.nutriscore_predictor is not None)
     return JSONResponse(body.model_dump(), status_code=200 if ok else 503)
 
 

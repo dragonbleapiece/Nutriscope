@@ -28,6 +28,7 @@ from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
+from nutriscope.nutriscore_model import MODEL_DIR
 from nutriscope.options import DEFAULT_DB_PASSWORD_FILE, ENV_FILE
 
 
@@ -56,6 +57,11 @@ class Settings(BaseSettings):
 
     # --- Briques métier ---------------------------------------------------------------------
     substitutes_max: int = Field(default=10, ge=1, le=50, description="Nombre maximal de substituts par appel.")
+    nutriscore_model_dir: Path = Field(default=MODEL_DIR,
+                                       description="Dossier du modèle de Nutri-Score (model.joblib, metadata.json).")
+    prediction_min_confidence: float = Field(
+        default=0.5, ge=0, le=1,
+        description="En dessous, le Nutri-Score estimé n'est pas affiché : « données insuffisantes » (NSP-7).")
 
     # --- Front ---------------------------------------------------------------------------
     allowed_origins: list[str] = ["http://localhost:8501", "http://127.0.0.1:8501"]

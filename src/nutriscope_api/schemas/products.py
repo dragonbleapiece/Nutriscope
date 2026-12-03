@@ -12,6 +12,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Grade = Literal["A", "B", "C", "D", "E"]
+NutriscoreSource = Literal["officiel", "predit", "donnees_insuffisantes", "indisponible"]
 
 # Code-barres officiel : EAN-8, UPC-A (12 chiffres) ou EAN-13, comme la contrainte de la table products
 BARCODE_PATTERN = r"^(\d{8}|\d{12}|\d{13})$"
@@ -56,7 +57,16 @@ class ProductDTO(BaseModel):
                                     examples=["Sucre, huile de palme, noisettes 13 %, cacao maigre 7,4 %…"])
     nutriments: NutrientsDTO
     nutriments_complementaires: ExtraNutrientsDTO
-    donnees_incompletes: bool = Field(description="Vrai si le Nutri-Score ou un nutriment de la fiche manque")
+    donnees_incompletes: bool = Field(description="Vrai si le Nutri-Score officiel ou un nutriment de la fiche manque")
+    nutriscore_source: NutriscoreSource = Field(
+        default="officiel",
+        description="D'où vient la lettre : ``officiel`` (Open Food Facts), ``predit`` (modèle, voir ``confiance``), "
+                    "``donnees_insuffisantes`` (trop peu de nutriments, ou confiance sous le seuil : lettre ``null``), "
+                    "``indisponible`` (modèle non chargé)", examples=["officiel"])
+    confiance: float | None = Field(
+        default=None, ge=0, le=1,
+        description="Probabilité donnée par le modèle à la lettre estimée (``null`` pour un score officiel)",
+        examples=[None])
 
 
 class ProductPageDTO(BaseModel):
@@ -90,6 +100,15 @@ class ScoreDTO(BaseModel):
         description="Composantes favorables, pour 100 g",
         examples=[{"fibres": None, "proteines": 6.3, "fruits_legumes_pct": None}])
     donnees_incompletes: bool
+    nutriscore_source: NutriscoreSource = Field(
+        default="officiel",
+        description="D'où vient la lettre : ``officiel`` (Open Food Facts), ``predit`` (modèle, voir ``confiance``), "
+                    "``donnees_insuffisantes`` (trop peu de nutriments, ou confiance sous le seuil : lettre ``null``), "
+                    "``indisponible`` (modèle non chargé)", examples=["officiel"])
+    confiance: float | None = Field(
+        default=None, ge=0, le=1,
+        description="Probabilité donnée par le modèle à la lettre estimée (``null`` pour un score officiel)",
+        examples=[None])
 
 
 class SubstituteDTO(BaseModel):

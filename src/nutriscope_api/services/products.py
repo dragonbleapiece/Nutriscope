@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from nutriscope.catalog import EXTRA_NUTRIENTS, build_fiche, code_variants, to_number
 from nutriscope_api.core.errors import NotFoundError
+from nutriscope_api.services.prediction import with_estimate
 from nutriscope.db.models import Brand, Product, Score
 
 # Composantes du Nutri-Score : ce qui ajoute des points (à limiter) et ce qui en retire (à favoriser)
@@ -62,7 +63,8 @@ def name_condition(text: str):
 
 
 def list_products(session: Session, *, limit: int, offset: int, nutriscore: str | None = None,
-                  rayon: str | None = None, q: str | None = None) -> dict[str, Any]:
+                  rayon: str | None = None, q: str | None = None, predictor: Any = None,
+                  min_confidence: float = 0.5) -> dict[str, Any]:
     """Une page du catalogue, triée par code-barres (champs de ``ProductPageDTO``).
 
     ``total`` compte tous les produits qui passent les filtres, pas seulement ceux de la page.
@@ -81,19 +83,27 @@ def list_products(session: Session, *, limit: int, offset: int, nutriscore: str 
     page = session.scalars(select(Product).where(*conditions)
                            .order_by(Product.code).limit(limit).offset(offset)).all()
     return {"total": total, "limit": limit, "offset": offset,
-            "produits": [build_fiche(product.to_row()) for product in page]}
+            "produits": [with_estimate(build_fiche(row := product.to_row()), row, predictor, min_confidence)
+                         for product in page]}
 
 
-def get_product(session: Session, code: str) -> dict[str, Any]:
-    """La fiche produit (champs de ``ProductDTO``), liste d'ingrédients comprise."""
-    return build_fiche(find_row(session, code), ingredients=True)
+def get_product(session: Session, code: str, predictor: Any = None, min_confidence: float = 0.5) -> dict[str, Any]:
+    """La fiche produit (champs de ``ProductDTO``), liste d'ingrédients comprise.
 
-
-def get_score(session: Session, code: str) -> dict[str, Any]:
-    """Le Nutri-Score du produit et ses composantes (champs de ``ScoreDTO``)."""
-    # TODO: prédire le score si non existante
+    Sans Nutri-Score officiel, la lettre est estimée par le modèle (``services/prediction.py``).
+    """
     row = find_row(session, code)
-    fiche = build_fiche(row)
+    return with_estimate(build_fiche(row, ingredients=True), row, predictor, min_confidence)
+
+
+def get_score(session: Session, code: str, predictor: Any = None, min_confidence: float = 0.5) -> dict[str, Any]:
+    """Le Nutri-Score du produit et ses composantes (champs de ``ScoreDTO``).
+
+    Sans Nutri-Score officiel, la lettre est estimée par le modèle ; les points (``score_nutriscore``)
+    restent ``null`` : le modèle prédit une lettre, pas un barème.
+    """
+    row = find_row(session, code)
+    fiche = with_estimate(build_fiche(row), row, predictor, min_confidence)
     nutrients = fiche["nutriments"]
     negative = {key: nutrients[key] for key in NEGATIVE_COMPONENTS}
     positive = {key: nutrients[key] for key in POSITIVE_COMPONENTS}
@@ -108,4 +118,6 @@ def get_score(session: Session, code: str) -> dict[str, Any]:
         "a_limiter": negative,
         "a_favoriser": positive,
         "donnees_incompletes": fiche["donnees_incompletes"],
+        "nutriscore_source": fiche["nutriscore_source"],
+        "confiance": fiche["confiance"],
     }

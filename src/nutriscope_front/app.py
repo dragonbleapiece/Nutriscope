@@ -132,9 +132,12 @@ def product_sheet(code: str) -> None:
         score = api.score(code)
     except APIError as error:
         ui.show_error(error, "Fiche produit")
+        if error.code == "not_found":
+            report_form(code, "produit_manquant")
         return
 
     ui.product_card(product)
+    ui.highlights_section(score)
     if score.get("score_nutriscore") is not None:
         st.caption(f"Nutri-Score : {score['score_nutriscore']} points · éco-score : {score.get('eco_score') or '—'}")
     limit_column, favor_column = st.columns(2)
@@ -144,7 +147,22 @@ def product_sheet(code: str) -> None:
     with favor_column:
         st.markdown("**À favoriser** (retirent des points)")
         st.dataframe(ui.nutrients_table(score["a_favoriser"]), hide_index=True, width="stretch")
+    report_form(code, "incoherence")
     substitutes_section(code)
+
+
+def report_form(code: str, kind: str) -> None:
+    """Un formulaire repliable : message facultatif, puis ``POST /reports``. Le résultat s'affiche en dessous."""
+    with st.expander(ui.REPORT_LABELS[kind]), st.form(f"report_form_{kind}_{code}", clear_on_submit=True):
+        message = st.text_area("Précision (facultatif)", max_chars=500,
+                               placeholder="Ex. : le sel indiqué semble trop bas. N'écrivez pas de donnée personnelle.")
+        if st.form_submit_button("Envoyer le signalement"):
+            try:
+                get_client().report(code, kind, message.strip())
+            except APIError as error:
+                ui.show_error(error, "Signalement")
+            else:
+                st.success("Merci ! Votre signalement a été transmis à l'équipe.")
 
 
 def substitutes_section(code: str) -> None:

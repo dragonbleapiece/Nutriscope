@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from nutriscope_api.api.v1.routers import assistant, products
+from nutriscope_api.api.v1.routers import assistant, products, reports
 
 v1_router = APIRouter(prefix="/api/v1")
-for resource_router in (products.router, assistant.router):
+for resource_router in (products.router, assistant.router, reports.router):
     v1_router.include_router(resource_router)

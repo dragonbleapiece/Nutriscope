@@ -40,6 +40,7 @@ from nutriscope_api.core.errors import register_error_handlers
 from nutriscope_api.core.logging import setup_logging
 from nutriscope_api.db.base import create_db_engine
 from nutriscope_api.services.assistant import AssistantProvider
+from nutriscope_api.services.prediction import load_predictor
 from nutriscope_api.services.substitution import build_engine
 
 DESCRIPTION = """API de **NutriScope** : comprendre le Nutri-Score d'un produit alimentaire et trouver mieux.
@@ -59,6 +60,7 @@ Supervision : `/health/live`, `/health/ready`, `/health/latency` et `/metrics` (
 TAGS = [
     {"name": "products", "description": "Fiche, Nutri-Score expliqué et substituts d'un produit."},
     {"name": "assistant", "description": "L'assistant conversationnel (réponses en plusieurs secondes)."},
+    {"name": "reports", "description": "Signalements des utilisateurs : produit manquant ou fiche incohérente."},
     {"name": "health", "description": "Santé de l'API et temps de réponse par route."},
 ]
 
@@ -80,11 +82,12 @@ def route_template(request: Request) -> str:
 
 def create_app(settings: Settings | None = None, *,
                substitution_factory: Callable[[Settings], Any] | None = None,
-               assistant_factory: Callable[[Any], Any] | None = None) -> FastAPI:
+               assistant_factory: Callable[[Any], Any] | None = None,
+               predictor_factory: Callable[[Settings], Any] | None = None) -> FastAPI:
     """Construit l'application.
 
-    ``substitution_factory(settings)`` et ``assistant_factory(substitution_engine)`` ne servent qu'aux tests,
-    qui évitent ainsi d'ajuster le vrai moteur ou de joindre le vrai modèle.
+    ``substitution_factory(settings)``, ``assistant_factory(substitution_engine)`` et ``predictor_factory(settings)``
+    ne servent qu'aux tests, qui évitent ainsi d'ajuster le vrai moteur ou de charger les vrais modèles.
     """
     settings = settings or get_settings()
     log = setup_logging(settings.log_level)
@@ -111,13 +114,17 @@ def create_app(settings: Settings | None = None, *,
         application.state.substitution_engine = (substitution_factory(settings) if substitution_factory
                                                  else build_engine(application.state.engine))
         substitution_s = time.perf_counter() - started
+        # Modèle de Nutri-Score (≈ 2 Mo, chargé en moins d'une seconde) ; absent : pas d'estimation, l'API sert quand même
+        application.state.nutriscore_predictor = (predictor_factory(settings) if predictor_factory
+                                                  else load_predictor(settings.nutriscore_model_dir))
         engine = application.state.substitution_engine
         application.state.assistant_provider = AssistantProvider(lambda: make_assistant(engine))
         application.state.measurements = deque(maxlen=MEASUREMENTS_KEPT)
         log.info("API NutriScope démarrée", extra={"extra_fields": {
             "version": __version__, "environment": settings.environment, "database": settings.db_name,
             "db_host": settings.db_host, "substitution_loaded": engine is not None,
-            "substitution_fit_s": round(substitution_s, 2)}})
+            "substitution_fit_s": round(substitution_s, 2),
+            "prediction_loaded": application.state.nutriscore_predictor is not None}})
         yield
         # --- Arrêt -----------------------------------------------------------------------------
         application.state.engine.dispose()

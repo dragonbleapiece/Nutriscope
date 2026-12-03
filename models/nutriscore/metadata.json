@@ -1,0 +1,39 @@
+{
+  "model": "XGBoost (paramètres par défaut, ADR-001)",
+  "trained_at": "2026-12-03T17:06:09",
+  "features": [
+    "pnns_groups_1",
+    "pnns_groups_2",
+    "energy-kcal_100g",
+    "fat_100g",
+    "saturated-fat_100g",
+    "carbohydrates_100g",
+    "sugars_100g",
+    "proteins_100g",
+    "salt_100g",
+    "fiber_100g",
+    "fruits-vegetables-legumes_100g",
+    "nova_group",
+    "additives_n"
+  ],
+  "grades": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E"
+  ],
+  "n_train": 24076,
+  "n_test": 5965,
+  "metrics_test": {
+    "f1_macro_test": 0.8947,
+    "accuracy_test": 0.9108,
+    "balanced_accuracy_test": 0.8939,
+    "latency_ms_per_product": 0.0084
+  },
+  "min_key_nutrients": 4,
+  "versions": {
+    "scikit-learn": "1.9.1",
+    "xgboost": "3.4.0"
+  }
+}

@@ -8,6 +8,9 @@ scipy==1.18.1
 pyarrow==26.0.0
 pandera==0.34.1
 scikit-learn==1.9.1
+# Modèle de Nutri-Score servi (models/nutriscore) : mêmes versions qu'à l'entraînement (metadata.json)
+xgboost==3.4.0
+joblib==1.6.0
 
 # API (src/nutriscope_api) : fastapi[standard] apporte uvicorn ; métriques Prometheus sur /metrics
 fastapi[standard]==0.165.0

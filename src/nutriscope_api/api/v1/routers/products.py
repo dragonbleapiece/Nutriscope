@@ -22,7 +22,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query
 
-from nutriscope_api.api.deps import SessionDep, SettingsDep, SubstitutionDep
+from nutriscope_api.api.deps import PredictorDep, SessionDep, SettingsDep, SubstitutionDep
 from nutriscope_api.core.errors import BusinessRuleError
 from nutriscope_api.schemas.common import error_responses
 from nutriscope_api.schemas.products import (BARCODE_PATTERN, EXAMPLE_CODE, Grade, ProductDTO, ProductPageDTO,
@@ -40,6 +40,8 @@ Barcode = Annotated[str, Path(pattern=BARCODE_PATTERN, description="Code-barres 
             responses=error_responses(422, 503))
 def get_products(
     session: SessionDep,
+    settings: SettingsDep,
+    predictor: PredictorDep,
     limit: int = Query(default=20, ge=1, le=100, description="Produits par page (100 au plus)"),
     offset: int = Query(default=0, ge=0, description="Nombre de produits à sauter"),
     nutriscore: Grade | None = Query(default=None, description="Ne garder qu'une lettre du Nutri-Score"),
@@ -55,28 +57,32 @@ def get_products(
     la base et le navigateur pour rien. Page suivante : ``offset + limit`` tant qu'il reste moins que ``total``.
     """
     return ProductPageDTO(**product_service.list_products(session, limit=limit, offset=offset,
-                                                          nutriscore=nutriscore, rayon=rayon, q=q))
+                                                          nutriscore=nutriscore, rayon=rayon, q=q, predictor=predictor,
+                                                          min_confidence=settings.prediction_min_confidence))
 
 
 @router.get("/{code}", response_model=ProductDTO, summary="Fiche d'un produit",
             responses=error_responses(404, 422, 503))
-def get_product(code: Barcode, session: SessionDep) -> ProductDTO:
+def get_product(code: Barcode, session: SessionDep, settings: SettingsDep, predictor: PredictorDep) -> ProductDTO:
     """La fiche du produit : nom, marque, Nutri-Score, NOVA, rayon, labels et valeurs nutritionnelles pour 100 g.
 
-    Une valeur inconnue vaut ``null``, jamais 0 ; ``donnees_incompletes`` le signale.
+    Une valeur inconnue vaut ``null``, jamais 0 ; ``donnees_incompletes`` le signale. Sans Nutri-Score officiel,
+    la lettre est **estimée** par un modèle (``nutriscore_source: predit``, avec sa ``confiance``) ; sous le seuil
+    de confiance, ou avec trop peu de nutriments, elle reste ``null`` (``donnees_insuffisantes``).
     """
-    return ProductDTO(**product_service.get_product(session, code))
+    return ProductDTO(**product_service.get_product(session, code, predictor, settings.prediction_min_confidence))
 
 
 @router.get("/{code}/score", response_model=ScoreDTO, summary="Nutri-Score expliqué d'un produit",
             responses=error_responses(404, 422, 503))
-def get_score(code: Barcode, session: SessionDep) -> ScoreDTO:
+def get_score(code: Barcode, session: SessionDep, settings: SettingsDep, predictor: PredictorDep) -> ScoreDTO:
     """La lettre et les points du Nutri-Score, avec ses composantes : ce qui l'aggrave (``a_limiter`` : énergie,
     graisses saturées, sucres, sel) et ce qui l'améliore (``a_favoriser`` : fibres, protéines, fruits et légumes).
 
-    Un produit connu sans Nutri-Score répond 200 avec ``nutriscore: null`` (ce n'est pas une erreur).
+    Un produit connu sans Nutri-Score officiel répond 200 avec la lettre estimée (``nutriscore_source: predit``)
+    ou ``nutriscore: null`` (``donnees_insuffisantes``) : ce n'est pas une erreur.
     """
-    return ScoreDTO(**product_service.get_score(session, code))
+    return ScoreDTO(**product_service.get_score(session, code, predictor, settings.prediction_min_confidence))
 
 
 @router.get("/{code}/substitutes", response_model=SubstitutesDTO, summary="Substituts mieux notés",

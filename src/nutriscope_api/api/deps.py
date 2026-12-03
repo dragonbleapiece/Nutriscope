@@ -20,6 +20,7 @@ from fastapi import Depends, Request
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from nutriscope.nutriscore_model import NutriscorePredictor
 from nutriscope.substitution import SubstitutionEngine
 from nutriscope_api.core.config import Settings
 
@@ -43,7 +44,8 @@ def get_session(engine: Annotated[Engine, Depends(get_engine)]) -> Iterator[Sess
 
     Créer la session n'ouvre **aucune** connexion : elle n'en emprunte une qu'à sa première requête SQL.
     Un code-barres mal formé reçoit donc toujours son 422 sans toucher à la base (cf. ``get_engine``).
-    L'API ne fait que lire : rien n'est jamais validé (``commit``), la fermeture annule la transaction.
+    Les routes de lecture ne valident rien (``commit``) : la fermeture annule la transaction. Seul le service
+    des signalements (``services/reports.py``) écrit, et valide lui-même.
     """
     with Session(engine) as session:
         yield session
@@ -52,6 +54,11 @@ def get_session(engine: Annotated[Engine, Depends(get_engine)]) -> Iterator[Sess
 def get_substitution_engine(request: Request) -> SubstitutionEngine | None:
     """Le moteur ajusté au démarrage, ou ``None`` si la base était injoignable au démarrage (le service répondra 503)."""
     return request.app.state.substitution_engine
+
+
+def get_predictor(request: Request) -> NutriscorePredictor | None:
+    """Le modèle de Nutri-Score chargé au démarrage, ou ``None`` s'il manquait (aucune estimation, pas d'erreur)."""
+    return request.app.state.nutriscore_predictor
 
 
 def get_assistant(request: Request) -> Any:
@@ -64,3 +71,4 @@ EngineDep = Annotated[Engine, Depends(get_engine)]
 SessionDep = Annotated[Session, Depends(get_session)]
 SubstitutionDep = Annotated[SubstitutionEngine | None, Depends(get_substitution_engine)]
 AssistantDep = Annotated[Any, Depends(get_assistant)]
+PredictorDep = Annotated[NutriscorePredictor | None, Depends(get_predictor)]

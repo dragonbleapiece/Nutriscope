@@ -20,7 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 
-from api_fakes import ROWS, FakeAssistant, FakeSubstitutionEngine, make_engine
+from api_fakes import ROWS, FakeAssistant, FakePredictor, FakeSubstitutionEngine, make_engine
 from nutriscope_api.core.config import Settings
 from nutriscope_api.main import create_app
 
@@ -50,10 +50,15 @@ def assistant() -> FakeAssistant:
 
 
 @pytest.fixture()
-def client(settings, fake_db, substitution_engine, assistant):
+def predictor() -> FakePredictor:
+    return FakePredictor()
+
+
+@pytest.fixture()
+def client(settings, fake_db, substitution_engine, assistant, predictor):
     """Un client HTTP sur une application neuve ; ``with`` déclenche le cycle de vie (démarrage, arrêt)."""
     app = create_app(settings, substitution_factory=lambda _: substitution_engine,
-                     assistant_factory=lambda _: assistant)
+                     assistant_factory=lambda _: assistant, predictor_factory=lambda _: predictor)
     with TestClient(app) as test_client:
         app.state.engine = fake_db  # après le démarrage : remplace l'Engine PostgreSQL (qui n'a rien ouvert) par la base SQLite
         yield test_client
@@ -63,9 +68,11 @@ def client(settings, fake_db, substitution_engine, assistant):
 def app_factory(settings, fake_db):
     """Pour les tests qui veulent leur propre moteur, leur propre assistant ou une base arrêtée."""
 
-    def build(*, substitution: Any = None, assistant_factory=None, engine: Engine | None = None) -> TestClient:
+    def build(*, substitution: Any = None, assistant_factory=None, engine: Engine | None = None,
+              predictor: Any = None) -> TestClient:
         app = create_app(settings, substitution_factory=lambda _: substitution,
-                         assistant_factory=assistant_factory or (lambda _: FakeAssistant()))
+                         assistant_factory=assistant_factory or (lambda _: FakeAssistant()),
+                         predictor_factory=lambda _: predictor)
         test_client = TestClient(app)
         test_client.__enter__()
         app.state.engine = engine or fake_db

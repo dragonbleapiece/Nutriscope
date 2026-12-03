@@ -10,9 +10,10 @@
 work
 tree.txt
 # Modèles entraînés et artefacts des bibliothèques de boosting
-# (sauf le classifieur d'images du TP 17, livrable versionné)
+# (sauf le classifieur d'images du TP 17 et le modèle de Nutri-Score servi par l'API, livrables versionnés)
 /models/*
 !/models/image_classifier/
+!/models/nutriscore/
 catboost_info/
 # Mots de passe (base PostgreSQL, Grafana)
 secrets/

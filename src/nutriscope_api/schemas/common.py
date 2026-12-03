@@ -32,6 +32,8 @@ class ReadinessDTO(BaseModel):
     environment: str = Field(examples=["dev"])
     database: bool = Field(description="La base PostgreSQL répond à ``SELECT 1``")
     substitution: bool = Field(description="Le moteur de substitution est chargé")
+    prediction: bool = Field(default=False, description="Le modèle de Nutri-Score est chargé (sans lui, les produits "
+                                                        "sans Nutri-Score n'ont pas d'estimation ; l'API reste « ok »)")
 
 
 class LatencyDTO(BaseModel):
