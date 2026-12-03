@@ -343,6 +343,25 @@ def test_a_list_question_is_not_asked_back(found, outcome):
     assert answer.outcome == outcome   # liste rendue : pas de question ; liste vide : l'ambiguïté reste
 
 
+OVERFLOW = ValueError("request (6511 tokens) exceeds the available context size (6144 tokens)")
+HISTORY = [{"role": "user", "content": "Bonjour"}, {"role": "assistant", "content": "Bonjour !"},
+           {"role": "user", "content": "Et le Nutella ?"}, {"role": "assistant", "content": "Nutri-Score E."}]
+
+
+def test_context_overflow_drops_the_oldest_history_first():
+    assistant, model = make_assistant([OVERFLOW, OVERFLOW, text_reply("Je peux vous aider.")])
+    answer = assistant.ask("Que sais-tu faire ?", history=list(HISTORY))
+    assert answer.outcome == "answered"
+    sent = [message.content for message in model.requests[-1]["messages"]]
+    assert "Bonjour" not in sent and "Bonjour !" not in sent       # les deux plus vieux sont retirés
+    assert sent[1:] == ["Et le Nutella ?", "Nutri-Score E.", "Que sais-tu faire ?"]
+
+
+def test_context_overflow_without_history_gives_a_grounded_answer():
+    assistant, _ = make_assistant([tool_reply("chercher_produit", {"nom": "yaourt nature"}), OVERFLOW])
+    answer = assistant.ask("Nutri-Score du yaourt nature ?")
+    assert answer.outcome == "fallback" and answer.text.startswith("Je préfère ne citer que des valeurs vérifiées")
+
 def test_answer_cut_by_the_token_limit_is_never_shown():
     assistant, _ = make_assistant([
         tool_reply("chercher_produit", {"nom": "yaourt nature"}),

@@ -19,6 +19,8 @@ Chemin d'une question (chaque étape est écrite dans ce fichier, pas choisie pa
    l'utilisateur. Une liste ``lister_produits`` réussie lève la question : l'utilisateur voulait
    plusieurs produits ;
 5. réponse coupée par la limite de tokens : réponse sûre, construite à partir des résultats d'outil ;
+   requête trop longue pour le contexte du modèle : les plus vieux messages d'historique sont
+   retirés un à un ; s'il n'en reste plus, même réponse sûre ;
    relecture en code : chaque nombre de la réponse doit figurer dans un résultat d'outil (ou du
    scanner, ou la question). Sinon le modèle a un tour de correction, puis une réponse sûre,
    construite à partir des résultats d'outil, remplace son texte ;
@@ -57,6 +59,16 @@ NOT_IN_DOCUMENTS_TEXT = ("Les documents de référence de NutriScope ne traitent
                          "revanche vous renseigner sur le Nutri-Score et les valeurs nutritionnelles des produits "
                          "du catalogue.")
 UNVERIFIED_PREFIX = "Lecture de l'étiquette non vérifiée dans le catalogue : "
+
+
+class ContextOverflow(Exception):
+    """La requête dépasse le contexte du modèle, même sans historique."""
+
+
+def is_context_overflow(exc: Exception) -> bool:
+    """llama.cpp : « request (6511 tokens) exceeds the available context size (6144 tokens) »."""
+    text = str(exc).lower()
+    return "context" in text and ("exceed" in text or "too long" in text)
 
 
 @dataclass
@@ -257,6 +269,22 @@ class Assistant:
         answer.latency_s = time.perf_counter() - start
         return answer
 
+    def _chat(self, messages: list, tools_allowed: bool) -> ModelReply:
+        """Appelle le modèle ; si la requête déborde du contexte, retire le plus vieux message
+        d'historique et réessaie. Lève ``ContextOverflow`` quand il n'y a plus rien à retirer."""
+        while True:
+            try:
+                return chat_lc(self.model, self.config, messages,
+                               tools=self.registry.schemas() if tools_allowed else None)
+            except Exception as exc:
+                if not is_context_overflow(exc):
+                    raise
+                if self._history_left == 0:
+                    raise ContextOverflow(str(exc)) from exc
+                del messages[1]             # messages[0] est le prompt système
+                self._history_left -= 1
+                log.info("context overflow: oldest history message dropped (%d left)", self._history_left)
+
     def _record(self, answer: AssistantAnswer, reply: ModelReply) -> None:
         answer.model_calls += 1
         answer.input_tokens += reply.input_tokens
@@ -278,6 +306,7 @@ class Assistant:
         facts: list[Any] = [question, *(_content(message) for message in history)]
         tool_results: list[dict[str, Any]] = []
         messages = [{"role": "system", "content": self.system_prompt}, *history]
+        self._history_left = len(history)   # messages d'historique encore en tête de ``messages``
 
         # 2. Photo : le scanner tourne avant la boucle, son résultat est une donnée pour le modèle
         if image is not None and self.scanner is not None:
@@ -292,8 +321,12 @@ class Assistant:
         review_rounds = 0
         for round_index in range(self.max_tool_rounds + 1 + self.max_review_rounds):
             tools_allowed = round_index < self.max_tool_rounds
-            reply = chat_lc(self.model, self.config, messages,
-                         tools=self.registry.schemas() if tools_allowed else None)
+            try:
+                reply = self._chat(messages, tools_allowed)
+            except ContextOverflow:
+                log.warning("context overflow without history: grounded summary")
+                answer.text, answer.outcome = grounded_summary(tool_results, answer.scan), "fallback"
+                return
             self._record(answer, reply)
 
             if reply.tool_calls and tools_allowed:
@@ -322,7 +355,7 @@ class Assistant:
             if not text:
                 answer.text, answer.outcome = grounded_summary(tool_results, answer.scan), "fallback"
                 return
-            # Réponse coupée par la limite de tokens (contexte de 4 096 tokens plein, mesuré sur une
+            # Réponse coupée par la limite de tokens (contexte plein, mesuré sur une
             # recherche d'alternative relue) : jamais montrée à moitié
             if reply.finish_reason == "length":
                 answer.text, answer.outcome = grounded_summary(tool_results, answer.scan), "fallback"
