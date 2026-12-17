@@ -129,6 +129,9 @@ def bound_constraint(off_column: str, low: float, high: float) -> CheckConstrain
 
 # EAN-8, UPC-A ou EAN-13 : ^([0-9]{8}|[0-9]{12}|[0-9]{13})$
 CODE_PATTERN = "^(" + "|".join(f"[0-9]{{{length}}}" for length in VALID_CODE_LENGTHS) + ")$"
+# Liens des photos Open Food Facts (face avant, ingrédients, tableau nutritionnel ; pleine taille et miniature)
+IMAGE_COLUMNS = ("image_url", "image_small_url", "image_ingredients_url", "image_ingredients_small_url",
+                 "image_nutrition_url", "image_nutrition_small_url")
 
 
 # ============================================================================
@@ -312,6 +315,8 @@ class Product(Base):
             "brands": [brand.name for brand in self.brands],
             "labels": [label.name for label in self.labels],
         }
+        for column in IMAGE_COLUMNS:
+            row[column] = getattr(self, column)
         for column in (*SHEET_NUTRIENTS.values(), *EXTRA_NUTRIENTS.values()):
             row[column] = getattr(self.nutrition, column) if self.nutrition else None
         for column in ("nutriscore", "nutriscore_grade", "nova_group", "environmental_score_grade"):

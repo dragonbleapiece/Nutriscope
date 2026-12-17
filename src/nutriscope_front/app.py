@@ -6,7 +6,8 @@ Trois pages, déclarées avec ``st.navigation`` à partir de fonctions de ce fic
 - **Produit** : un code-barres → la fiche, le Nutri-Score expliqué et des alternatives mieux notées ;
   un nom → la liste des produits trouvés, puis la fiche de celui qu'on choisit ;
 - **Catalogue** : la liste paginée, filtrable par nom ou marque, lettre du Nutri-Score et rayon ;
-- **Assistant** : questions en langage naturel (l'historique est renvoyé à l'API à chaque question).
+- **Assistant** : questions en langage naturel (l'historique est renvoyé à l'API à chaque question) ; une photo
+  se joint dans la zone de saisie, comme dans les messageries.
 
 Ce que fait ce script à chaque exécution (donc à chaque clic, n'importe où dans l'application) :
 1. affiche dans la barre latérale l'état de l'API (``GET /health/ready``) ;
@@ -48,6 +49,11 @@ BARCODE = re.compile(r"^(\d{8}|\d{12}|\d{13})$")
 # Messages d'historique renvoyés à l'API (3 échanges) : le contexte du modèle est petit, et le prompt
 # système et les outils en prennent déjà ~3 300 tokens.
 HISTORY_SENT = 6
+# La photo jointe à un message (NSP-1) : formats lus par l'API et taille maximale
+PHOTO_TYPES = ["jpg", "jpeg", "png", "webp"]
+PHOTO_MAX_MB = 8          # comme l'API (``scan_max_bytes``)
+PHOTO_PREVIEW_PX = 220
+SCAN_DEFAULT_QUESTION = "Quel est ce produit ?"
 
 
 @st.cache_data(ttl=30, show_spinner=False)
@@ -181,7 +187,8 @@ def substitutes_section(code: str) -> None:
     """Au plus ``SUBSTITUTES_SHOWN`` alternatives mieux notées, triées selon le critère choisi (NSP-3)."""
     title_column, sort_column = st.columns([3, 2], vertical_alignment="bottom")
     title_column.subheader("Alternatives mieux notées")
-    order = sort_column.selectbox("Trier par", list(ui.SUBSTITUTE_ORDERS), key="substitute_order")
+    order = sort_column.selectbox("Trier par", list(ui.SUBSTITUTE_ORDERS), key="substitute_order",
+                                  filter_mode=None)
     try:
         substitutes = get_client().substitutes(code, n=SUBSTITUTES_SHOWN)["substituts"]
     except APIError as error:
@@ -223,29 +230,34 @@ def catalog_page() -> None:
 
 def assistant_page() -> None:
     st.header("🤖 Assistant")
-    st.caption("Questions sur les produits et le Nutri-Score. L'assistant refuse les questions médicales.")
+    st.caption("Questions sur les produits et le Nutri-Score. L'assistant refuse les questions médicales. "
+               "📎 dans la zone de saisie : joindre la photo d'un code-barres ou d'une étiquette.")
     history = state.chat_history()
     if history and st.button("Nouvelle conversation", key="clear_chat_button"):
         state.clear_chat()
         st.rerun()
     for index, message in enumerate(history):
         with st.chat_message(message["role"]):
-            st.write(message["content"])
-            if message["role"] == "assistant":
+            if message["role"] == "user":
+                user_message(message)
+            else:
+                st.write(message["content"])
                 assistant_extras(message, key=f"history_{index}")
 
-    photo = scan_form()
-    typed = st.chat_input("Le Nutella est-il bien noté ? Propose-moi mieux.")
-    question = typed or state.pop_pending_question()
+    submitted = st.chat_input("Le Nutella est-il bien noté ? Propose-moi mieux. 📎 : joindre une photo",
+                              accept_file=True, file_type=PHOTO_TYPES, max_upload_size=PHOTO_MAX_MB,
+                              key="chat_input")
+    question, photo = read_chat_input(submitted)
+    question = question or ("" if photo else state.pop_pending_question() or "")
     if photo is None and not question:
         return
-    shown = f"📷 Photo envoyée — {photo['question'] or 'Quel est ce produit ?'}" if photo else question
+    asked = {"role": "user", "content": question or (SCAN_DEFAULT_QUESTION if photo else ""), "photo": photo}
     with st.chat_message("user"):
-        st.write(shown)
+        user_message(asked)
     with st.chat_message("assistant"):
         try:
             with st.spinner("L'assistant réfléchit (plusieurs secondes)…"):
-                answer = (get_client().scan(photo["bytes"], photo["name"], photo["type"], photo["question"])
+                answer = (get_client().scan(photo["bytes"], photo["name"], photo["type"], question or None)
                           if photo else get_client().ask(question, history=history[-HISTORY_SENT:]))
         except APIError as error:
             ui.show_error(error, "Assistant")
@@ -255,27 +267,31 @@ def assistant_page() -> None:
                    "scan": answer.get("scan")}
         assistant_extras(message, key="latest")
         st.caption(f"{answer.get('modele') or 'modèle inconnu'} · {answer['latence_s']:.1f} s · {answer['issue']}")
-    history.append({"role": "user", "content": shown})
+    history.append(asked)
     history.append(message)
 
 
-def scan_form() -> dict | None:
-    """Le « scan » (NSP-1) : la photo du code-barres ou de l'étiquette, envoyée à l'assistant.
+def read_chat_input(submitted) -> tuple[str, dict | None]:
+    """Le texte et la photo jointe (NSP-1) d'un envoi de ``st.chat_input`` ; ``("", None)`` sans envoi.
 
-    Sur un téléphone, le sélecteur de fichier propose directement l'appareil photo. Renvoie la photo et la
-    question au moment de l'envoi, ``None`` sinon.
+    La photo est jointe dans la zone de saisie elle-même, comme dans les messageries : sur un téléphone, le
+    bouton 📎 propose directement l'appareil photo. Une seule photo par message (l'API n'en lit qu'une).
     """
-    with st.expander("📷 Scanner un produit (photo du code-barres ou de l'étiquette)"), \
-            st.form("scan_form", clear_on_submit=True):
-        upload = st.file_uploader("Photo", type=["jpg", "jpeg", "png", "webp"], key="scan_photo")
-        question = st.text_input("Question (facultatif)", placeholder="Est-il bien noté ? Propose-moi mieux.",
-                                 max_chars=300, key="scan_question").strip()
-        if not st.form_submit_button("Envoyer la photo"):
-            return None
-    if upload is None:
-        st.warning("Choisissez d'abord une photo.")
-        return None
-    return {"bytes": upload.getvalue(), "name": upload.name, "type": upload.type, "question": question}
+    if submitted is None:
+        return "", None
+    files = list(submitted.files or [])
+    photo = None
+    if files:
+        upload = files[0]
+        photo = {"bytes": upload.getvalue(), "name": upload.name, "type": upload.type}
+    return (submitted.text or "").strip(), photo
+
+
+def user_message(message: dict) -> None:
+    """Un message de l'utilisateur : la photo jointe (miniature), puis le texte."""
+    if message.get("photo"):
+        st.image(message["photo"]["bytes"], width=PHOTO_PREVIEW_PX, caption="📷 Photo envoyée")
+    st.write(message["content"])
 
 
 def assistant_extras(message: dict, key: str) -> None:

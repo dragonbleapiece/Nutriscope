@@ -53,7 +53,7 @@ GRADE_COL = "nutriscore_grade"
 LABELS_COL = "labels_tags"
 
 GRADES = ("a", "b", "c", "d", "e")
-EXCLUDED_AISLES = ("Alcoholic beverages",)  # le Nutri-Score ne s'applique pas à l'alcool
+EXCLUDED_AISLES = ("Alcoholic beverages", "Baby foods")  # le Nutri-Score ne s'applique pas à l'alcool
 
 # Rayon dans l'espace normalisé. Mesuré sur l'échantillon ML : distance médiane au plus
 # proche voisin de la sous-catégorie 0,21 ; au plus proche candidat mieux noté 0,66.

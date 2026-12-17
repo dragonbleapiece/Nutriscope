@@ -155,7 +155,7 @@ vu pour apprendre.
 Règles destinées au code qui consomme le modèle (API, phase 6). Chacune porte sur des
 colonnes disponibles au moment de la prédiction et se vérifie automatiquement.
 
-1. **`pnns_groups_1 == "Alcoholic beverages"` ⇒ ne pas afficher de grade.** Le barème ne
+1. **`pnns_groups_1 in ["Alcoholic beverages", "Baby foods"]` ⇒ ne pas afficher de grade.** Le barème ne
    s'applique pas, et le modèle n'y fait pas mieux qu'un tirage (F1 macro 0,31,
    33 produits d'entraînement).
 2. **`energy-kcal_100g == 0` avec `salt_100g > 0`, ou les sept nutriments obligatoires

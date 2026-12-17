@@ -20,13 +20,14 @@ from nutriscope.catalog import normalize_text
 from nutriscope.assistant.agent import AssistantAnswer, ToolTrace
 from nutriscope.nutriscore_model import Prediction
 from nutriscope.substitution import OUTPUT_COLUMNS, NotSubstitutableError, ProductNotFoundError
-from nutriscope.db.models import Base, Brand, Label, Nutrition, Product, Score
+from nutriscope.db.models import IMAGE_COLUMNS, Base, Brand, Label, Nutrition, Product, Score
 
 NUTELLA = "3017620422003"
 UPC_PRODUCT = "012345678905"          # UPC-A à 12 chiffres, stocké en base sous sa forme EAN-13
 NO_SCORE = "20000001"                 # EAN-8 sans ligne dans la table score
 UNKNOWN = "3000000000000"
 ALCOHOL = "3000000000017"             # connu du moteur, mais pas substituable
+NUTELLA_IMAGE = "https://images.openfoodfacts.org/images/products/301/762/042/2003/front_fr.633.400.jpg"
 
 ROWS = {
     NUTELLA: {
@@ -38,6 +39,8 @@ ROWS = {
         "brands": "ferrero", "labels": "en:no-gluten",
         "generic_name": "Pâte à tartiner aux noisettes et au cacao",
         "ingredients_text": "Sucre, huile de palme, noisettes 13 %, cacao maigre 7,4 %",
+        "image_url": NUTELLA_IMAGE, "image_small_url": NUTELLA_IMAGE.replace(".400.", ".200."),
+        "image_nutrition_small_url": "data/images/nutella.jpg",     # chemin local : pas un lien affichable
     },
     "0" + UPC_PRODUCT: {
         "code": "0" + UPC_PRODUCT, "name": "Peanut butter", "pnns_group_1": "Fat and sauces",
@@ -74,7 +77,8 @@ def make_engine(rows: dict[str, dict[str, Any]]) -> Engine:
         for row in rows.values():
             product = Product(code=row["code"], name=row.get("name"), quantity=row.get("quantity"),
                               generic_name=row.get("generic_name"), ingredients_text=row.get("ingredients_text"),
-                              pnns_group_1=row["pnns_group_1"], pnns_group_2=row.get("pnns_group_2"))
+                              pnns_group_1=row["pnns_group_1"], pnns_group_2=row.get("pnns_group_2"),
+                              **{column: row.get(column) for column in IMAGE_COLUMNS})
             if any(column in row for column in nutrition_columns):
                 product.nutrition = Nutrition(**{column: row.get(column) for column in nutrition_columns})
             if any(column in row for column in score_columns):

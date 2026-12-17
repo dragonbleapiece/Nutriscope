@@ -195,6 +195,46 @@ def test_unverified_scan_is_always_announced():
     assert answer.text.startswith("Lecture de l'étiquette non vérifiée")
 
 
+def make_scan_assistant(reply_text):
+    """Assistant avec un faux ``substituer`` qui note les codes demandés, et un scanner qui reconnaît le produit 1."""
+    calls = []
+
+    class FakeSubstitute:
+        name = "substituer"
+
+        def schema(self):
+            return {"type": "function", "function": {"name": self.name, "parameters": {"type": "object"}}}
+
+        def prompt_section(self):
+            return ""
+
+        def __call__(self, raw_arguments):
+            calls.append(raw_arguments["code"])
+            return {"statut": "ok", "produit": raw_arguments["code"],
+                    "substituts": [{"code": "2", "nom": "Biscuit A", "nutriscore": "A"}]}
+
+    assistant, model = make_assistant([text_reply(reply_text)])
+    assistant.registry._tools["substituer"] = FakeSubstitute()
+    assistant.scanner = lambda image: {"statut": "verifie", "produit": {"nom": "Biscuit E"},
+                                       "fiche_catalogue": {"code": "1", "nom": "Biscuit E"}}
+    return assistant, model, calls
+
+
+def test_verified_scan_asking_for_better_calls_substituer_in_code():
+    # Le modèle 4B, qui a déjà la fiche du scanner, ne rappelait pas substituer et se citait lui-même
+    assistant, model, calls = make_scan_assistant("Biscuit A est mieux noté (Nutri-Score A).")
+    answer = assistant.ask("Quel est ce produit ? Est-il bien noté ? Propose-moi mieux si possible.", image=b"photo")
+    assert calls == ["1"]
+    assert [trace.name for trace in answer.tool_calls] == ["substituer"]
+    assert "Biscuit A" in str(model.requests[0])          # le résultat est donné au modèle dès le premier appel
+
+
+def test_verified_scan_without_alternative_request_does_not_call_substituer():
+    assistant, _, calls = make_scan_assistant("C'est le Biscuit E.")
+    answer = assistant.ask("Quel est ce produit ?", image=b"photo")
+    assert calls == [] and answer.tool_calls == []
+
+
 # --- outil chercher_document (questions générales) ---------------------------
 
 class FakeDocuments:

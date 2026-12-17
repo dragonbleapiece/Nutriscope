@@ -6,7 +6,7 @@ import pytest
 
 from sqlalchemy import event
 
-from api_fakes import ALCOHOL, NO_SCORE, NUTELLA, ROWS, UNKNOWN, UPC_PRODUCT, FakePredictor, down_engine
+from api_fakes import ALCOHOL, NO_SCORE, NUTELLA, NUTELLA_IMAGE, ROWS, UNKNOWN, UPC_PRODUCT, FakePredictor, down_engine
 from nutriscope.nutriscore_model import Prediction
 
 BASE = "/api/v1/products"
@@ -88,6 +88,20 @@ def test_product_sheet(client):
     assert body["denomination"] == "Pâte à tartiner aux noisettes et au cacao"
     assert body["ingredients"].startswith("Sucre, huile de palme")
     assert body["donnees_incompletes"] is True
+
+
+def test_product_sheet_carries_the_photo_links(client):
+    images = client.get(f"{BASE}/{NUTELLA}").json()["images"]
+    assert images["produit"] == {"url": NUTELLA_IMAGE, "miniature": NUTELLA_IMAGE.replace(".400.", ".200.")}
+    assert images["ingredients"] is None              # aucune photo
+    assert images["nutrition"] is None                # chemin local écarté : seuls les liens http(s) passent
+
+
+def test_catalog_rows_carry_the_photo_links(client):
+    products = {product["code"]: product for product in client.get(BASE, params={"q": "nutella"}).json()["produits"]}
+    assert products[NUTELLA]["images"]["produit"]["url"] == NUTELLA_IMAGE
+    no_photo = client.get(f"{BASE}/{NO_SCORE}").json()
+    assert no_photo["images"] == {"produit": None, "ingredients": None, "nutrition": None}
 
 
 def test_upc_a_is_found_under_its_ean13_form(client):

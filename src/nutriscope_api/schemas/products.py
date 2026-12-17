@@ -37,6 +37,21 @@ class ExtraNutrientsDTO(BaseModel):
     fruits_legumes_pct: float | None = Field(default=None, description="Fruits, légumes, légumineuses (%)")
 
 
+class ImageDTO(BaseModel):
+    """Une photo Open Food Facts : pleine taille et miniature (l'une peut manquer)."""
+
+    url: str | None = Field(default=None, examples=["https://images.openfoodfacts.org/images/products/301/762/042/2003/front_fr.633.400.jpg"])
+    miniature: str | None = Field(default=None, examples=["https://images.openfoodfacts.org/images/products/301/762/042/2003/front_fr.633.200.jpg"])
+
+
+class ImagesDTO(BaseModel):
+    """Les photos du produit (``null`` : pas de photo). Licence CC BY-SA, contributeurs Open Food Facts."""
+
+    produit: ImageDTO | None = Field(default=None, description="Face avant de l'emballage")
+    ingredients: ImageDTO | None = Field(default=None, description="Liste d'ingrédients")
+    nutrition: ImageDTO | None = Field(default=None, description="Tableau nutritionnel")
+
+
 class ProductDTO(BaseModel):
     """La fiche produit."""
 
@@ -55,6 +70,7 @@ class ProductDTO(BaseModel):
     labels: list[str] = Field(default_factory=list, examples=[["sans gluten"]])
     ingredients: str | None = Field(default=None, description="Liste d'ingrédients (texte d'Open Food Facts)",
                                     examples=["Sucre, huile de palme, noisettes 13 %, cacao maigre 7,4 %…"])
+    images: ImagesDTO = Field(default_factory=ImagesDTO)
     nutriments: NutrientsDTO
     nutriments_complementaires: ExtraNutrientsDTO
     donnees_incompletes: bool = Field(description="Vrai si le Nutri-Score officiel ou un nutriment de la fiche manque")

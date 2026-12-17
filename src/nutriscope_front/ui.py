@@ -142,8 +142,50 @@ def score_origin(product: dict[str, Any]) -> tuple[str, str]:
     return "warning", "Nutri-Score non disponible pour ce produit pour le moment."
 
 
+# Photos Open Food Facts (``images`` de l'API) : largeurs d'affichage, en pixels
+PHOTO_WIDTH_PX = 220
+THUMBNAIL_WIDTH_PX = 56
+PHOTO_CREDIT = "Photo : contributeurs Open Food Facts, licence CC BY-SA."
+
+
+def image_link(product: dict[str, Any], kind: str, small: bool = False) -> str | None:
+    """Le lien d'une photo du produit (``produit``, ``ingredients`` ou ``nutrition``), ou ``None``.
+
+    ``small`` : la miniature d'abord (listes), sinon la pleine taille d'abord (fiche) ; l'autre en secours.
+    """
+    image = (product.get("images") or {}).get(kind) or {}
+    order = ("miniature", "url") if small else ("url", "miniature")
+    return next((image[key] for key in order if image.get(key)), None)
+
+
+def product_photos(product: dict[str, Any]) -> None:
+    """Les photos de l'étiquette (ingrédients, tableau nutritionnel), repliées : elles sont grandes."""
+    photos = {label: link for label, link in (("Ingrédients", image_link(product, "ingredients")),
+                                              ("Tableau nutritionnel", image_link(product, "nutrition"))) if link}
+    if not photos:
+        return
+    with st.expander("📷 Photos de l'étiquette"):
+        for column, (label, link) in zip(st.columns(len(photos)), photos.items()):
+            column.image(link, caption=label, width="stretch")
+        st.caption(PHOTO_CREDIT)
+
+
 def product_card(product: dict[str, Any]) -> None:
-    """La fiche d'un produit (``ProductDTO``)."""
+    """La fiche d'un produit (``ProductDTO``) : la photo à gauche quand il y en a une."""
+    photo = image_link(product, "produit")
+    if photo:
+        photo_column, card_column = st.columns([1, 3])
+        photo_column.image(photo, width=PHOTO_WIDTH_PX)
+        photo_column.caption(PHOTO_CREDIT)
+        with card_column:
+            product_details(product)
+    else:
+        product_details(product)
+    product_photos(product)
+
+
+def product_details(product: dict[str, Any]) -> None:
+    """Nom, Nutri-Score, NOVA, rayon, labels, origine de la lettre et ingrédients."""
     st.subheader(product["nom"] or f"Produit {product['code']}")
     grade_column, nova_column, rayon_column = st.columns(3)
     grade_column.metric(SOURCE_LABELS.get(product.get("nutriscore_source"), "Nutri-Score"),
@@ -173,8 +215,13 @@ def open_product(code: str) -> None:
 
 
 def product_row(product: dict[str, Any], key_prefix: str) -> None:
-    """Une ligne de résultat : nom, marque, Nutri-Score et un bouton qui ouvre la fiche."""
-    text_column, button_column = st.columns([5, 1], vertical_alignment="center")
+    """Une ligne de résultat : miniature, nom, marque, Nutri-Score et un bouton qui ouvre la fiche."""
+    photo_column, text_column, button_column = st.columns([0.6, 5, 1], vertical_alignment="center")
+    thumbnail = image_link(product, "produit", small=True)
+    if thumbnail:
+        photo_column.image(thumbnail, width=THUMBNAIL_WIDTH_PX)
+    else:
+        photo_column.markdown("📦")
     brand = f" — {product['marque']}" if product.get("marque") else ""
     quantity = f" · {product['quantite']}" if product.get("quantite") else ""
     text_column.markdown(f"**{product['nom'] or product['code']}**{brand} · {grade_badge(product['nutriscore'])}"
